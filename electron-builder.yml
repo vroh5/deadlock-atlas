@@ -1,0 +1,28 @@
+appId: com.deadlockatlas.desktop
+productName: Deadlock Atlas
+copyright: Independent fan-made tracker. Not affiliated with Valve Corporation.
+directories:
+  buildResources: build
+  output: release
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: build/icon.png
+    to: icon.png
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: DeadlockAtlas-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Deadlock Atlas
+  uninstallDisplayName: Deadlock Atlas
+  deleteAppDataOnUninstall: false

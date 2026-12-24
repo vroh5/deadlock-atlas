@@ -1,0 +1,352 @@
+[
+  {
+    "start_time": 1798009242,
+    "winning_team": null,
+    "winning_team_parsed": null,
+    "match_id": 159342579,
+    "players": [
+      {
+        "account_id": 91484677,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 11
+      },
+      {
+        "account_id": 123795813,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 14
+      },
+      {
+        "account_id": 768204484,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 13
+      },
+      {
+        "account_id": 237434782,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 84
+      },
+      {
+        "account_id": 838106635,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 77
+      },
+      {
+        "account_id": 86099180,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 35
+      },
+      {
+        "account_id": 909017202,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 63
+      },
+      {
+        "account_id": 1879933144,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 18
+      },
+      {
+        "account_id": 491106357,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 80
+      },
+      {
+        "account_id": 1742834852,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 86
+      },
+      {
+        "account_id": 86130192,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 3
+      },
+      {
+        "account_id": 1864760659,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 17
+      }
+    ],
+    "lobby_id": 102222634913390780,
+    "game_mode_version": 2,
+    "net_worth_team_0": 60495,
+    "net_worth_team_1": 68209,
+    "duration_s": null,
+    "spectators": 22,
+    "open_spectator_slots": 10,
+    "objectives_mask_team0": 65509,
+    "objectives_mask_team1": 65525,
+    "match_mode": 4,
+    "match_mode_parsed": "Ranked",
+    "game_mode": 1,
+    "game_mode_parsed": "KECitadelGameModeNormal",
+    "match_score": 2460,
+    "region_mode": 0,
+    "region_mode_parsed": "row",
+    "compat_version": 6947,
+    "low_pri_pool": false,
+    "team_stats": [
+      {
+        "team": 0,
+        "team_parsed": "Team0",
+        "net_worth": 60495,
+        "objectives_mask": 65509,
+        "brawl_score": 0
+      },
+      {
+        "team": 1,
+        "team_parsed": "Team1",
+        "net_worth": 68209,
+        "objectives_mask": 65525,
+        "brawl_score": 0
+      }
+    ]
+  },
+  {
+    "start_time": 1798009376,
+    "winning_team": null,
+    "winning_team_parsed": null,
+    "match_id": 159343462,
+    "players": [
+      {
+        "account_id": 122168902,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 11
+      },
+      {
+        "account_id": 870765574,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 8
+      },
+      {
+        "account_id": 91100814,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 31
+      },
+      {
+        "account_id": 1538247570,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 2
+      },
+      {
+        "account_id": 428420192,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 27
+      },
+      {
+        "account_id": 361013325,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 79
+      },
+      {
+        "account_id": 1100941521,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 15
+      },
+      {
+        "account_id": 144134467,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 13
+      }
+    ],
+    "lobby_id": 102222634913391700,
+    "game_mode_version": 1,
+    "net_worth_team_0": 89600,
+    "net_worth_team_1": 89600,
+    "duration_s": null,
+    "spectators": 1,
+    "open_spectator_slots": 10,
+    "objectives_mask_team0": 65093,
+    "objectives_mask_team1": 65093,
+    "match_mode": 1,
+    "match_mode_parsed": "Unranked",
+    "game_mode": 4,
+    "game_mode_parsed": "KECitadelGameModeStreetBrawl",
+    "match_score": 2550,
+    "region_mode": 0,
+    "region_mode_parsed": "row",
+    "compat_version": 6947,
+    "low_pri_pool": false,
+    "team_stats": [
+      {
+        "team": 0,
+        "team_parsed": "Team0",
+        "net_worth": 89600,
+        "objectives_mask": 65093,
+        "brawl_score": 2
+      },
+      {
+        "team": 1,
+        "team_parsed": "Team1",
+        "net_worth": 89600,
+        "objectives_mask": 65093,
+        "brawl_score": 0
+      }
+    ]
+  },
+  {
+    "start_time": 1798009066,
+    "winning_team": null,
+    "winning_team_parsed": null,
+    "match_id": 159341449,
+    "players": [
+      {
+        "account_id": 190267879,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 11
+      },
+      {
+        "account_id": 257591945,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 65
+      },
+      {
+        "account_id": 870226553,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 13
+      },
+      {
+        "account_id": 1061612412,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 17
+      },
+      {
+        "account_id": 925574807,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 19
+      },
+      {
+        "account_id": 66465308,
+        "team": 0,
+        "team_parsed": "Team0",
+        "abandoned": null,
+        "hero_id": 10
+      },
+      {
+        "account_id": 110429128,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 15
+      },
+      {
+        "account_id": 928707649,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 85
+      },
+      {
+        "account_id": 83057251,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 66
+      },
+      {
+        "account_id": 130886197,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 31
+      },
+      {
+        "account_id": 1168597052,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 63
+      },
+      {
+        "account_id": 924401244,
+        "team": 1,
+        "team_parsed": "Team1",
+        "abandoned": null,
+        "hero_id": 27
+      }
+    ],
+    "lobby_id": 102222634913389630,
+    "game_mode_version": 2,
+    "net_worth_team_0": 75865,
+    "net_worth_team_1": 78919,
+    "duration_s": null,
+    "spectators": 7,
+    "open_spectator_slots": 10,
+    "objectives_mask_team0": 65509,
+    "objectives_mask_team1": 65509,
+    "match_mode": 1,
+    "match_mode_parsed": "Unranked",
+    "game_mode": 1,
+    "game_mode_parsed": "KECitadelGameModeNormal",
+    "match_score": 2213,
+    "region_mode": 0,
+    "region_mode_parsed": "row",
+    "compat_version": 6947,
+    "low_pri_pool": false,
+    "team_stats": [
+      {
+        "team": 0,
+        "team_parsed": "Team0",
+        "net_worth": 75865,
+        "objectives_mask": 65509,
+        "brawl_score": 0
+      },
+      {
+        "team": 1,
+        "team_parsed": "Team1",
+        "net_worth": 78919,
+        "objectives_mask": 65509,
+        "brawl_score": 0
+      }
+    ]
+  }
+]
