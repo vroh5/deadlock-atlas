@@ -367,9 +367,32 @@ export interface LiveMatchView {
   rankLabel: string | null
 }
 
+export type LivePhase = 'paused' | 'standby' | 'searching' | 'inMatch'
+
+/** Soul cost and shop icon for a counter item, from the cached /v1/assets/items data. */
+export interface CounterItemAsset {
+  id: number
+  name: string
+  cost: number
+  image: string
+}
+
+/** Keyed by the exact item name used in counter-items.json. */
+export type CounterItemAssetMap = Record<string, CounterItemAsset>
+
+export interface MatchClock {
+  /** Seconds elapsed in the match at `atMs`. */
+  seconds: number
+  atMs: number
+  /** False while the lobby is formed but gameplay has not started (clock stays at 0:00). */
+  running: boolean
+}
+
 export interface LiveState {
-  phase: 'paused' | 'standby' | 'inMatch'
+  phase: LivePhase
   match: LiveMatchView | null
+  /** Match clock shared by game log and the player, independent of roster availability. */
+  matchClock: MatchClock | null
   tracked: { accountId: number; name: string | null; avatar: string | null } | null
   fetchedAt: number | null
   polledAt: number
@@ -378,14 +401,39 @@ export interface LiveState {
   lastEndedAt: number | null
   /** State of Deadlock's local console.log, used to find the player's own match. */
   gameLog: 'missing' | 'stale' | 'ready' | 'live'
+  /** Soul costs and shop icons from the cached deadlock-api.com items asset. */
+  counterAssets: CounterItemAssetMap
+  /** Hero portraits keyed by lowercased hero name, for manual picks without a live roster. */
+  heroImages: Record<string, string>
+}
+
+export interface CounterPanelSettings {
+  /** Enemy heroes picked manually as a fallback when no live lineup is available (max six). */
+  selectedHeroes: string[]
 }
 
 export interface OverlaySettings {
   enabled: boolean
   opacity: number
-  locked: boolean
-  bounds: { x: number; y: number; width: number; height: number } | null
+  /** Panel scale (0.50–1.00) applied to the 640 px wide overlay design. */
+  scale: number
+  /** True once the user moves the scale slider themselves (keeps a chosen 100%). */
+  scaleCustom?: boolean
+  /** Saved top-left corner of the overlay panel; null = centered near the top. */
+  position: { x: number; y: number } | null
+  panel: CounterPanelSettings
 }
+
+/** The overlay lays out at 640 CSS px wide; the window is this width times the scale. */
+export const OVERLAY_DESIGN_WIDTH = 640
+/** Initial window height until the renderer reports the real content height. */
+export const OVERLAY_DEFAULT_HEIGHT = 760
+export const OVERLAY_SCALE_MIN = 0.5
+export const OVERLAY_SCALE_MAX = 1
+/** Compact default size: 80% = 512 px wide. */
+export const OVERLAY_SCALE_DEFAULT = 0.8
+export const OVERLAY_MIN_OPACITY = 0.2
+export const OVERLAY_MAX_OPACITY = 1
 
 export type SettingsPatch = Partial<Omit<Settings, 'overlay' | 'hotkeys'>> & {
   overlay?: Partial<OverlaySettings>
@@ -399,7 +447,7 @@ export interface Settings {
   hasOnboarded: boolean
   theme: 'dark' | 'light'
   overlay: OverlaySettings
-  hotkeys: { toggle: string; lock: string }
+  hotkeys: { toggle: string }
   launchAtLogin: boolean
   minimizeToTray: boolean
   pollIntervalMs: number
@@ -412,8 +460,15 @@ export const DEFAULT_SETTINGS: Settings = {
   accountAvatar: null,
   hasOnboarded: false,
   theme: 'dark',
-  overlay: { enabled: true, opacity: 1, locked: true, bounds: null },
-  hotkeys: { toggle: 'CommandOrControl+Shift+O', lock: 'CommandOrControl+Shift+L' },
+  overlay: {
+    enabled: true,
+    opacity: 1,
+    scale: OVERLAY_SCALE_DEFAULT,
+    scaleCustom: false,
+    position: null,
+    panel: { selectedHeroes: [] }
+  },
+  hotkeys: { toggle: 'CommandOrControl+Shift+O' },
   launchAtLogin: false,
   minimizeToTray: true,
   pollIntervalMs: 30000,
@@ -429,12 +484,11 @@ export interface Bootstrap {
 }
 
 export interface OverlayConfig {
-  locked: boolean
   opacity: number
   enabled: boolean
   demo: boolean
   forceShown: boolean
-  bounds: { x: number; y: number; width: number; height: number } | null
+  scale: number
 }
 
 export interface ApiResult<T> {

@@ -1,21 +1,27 @@
 import { execFileSync } from 'node:child_process'
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { parseBridgeRoster, parseLastLobbyLine, type BridgeRoster } from '@shared/gameLog'
+import {
+  MatchLogTracker,
+  parseBridgeRoster,
+  type BridgeRoster,
+  type LogMatchSnapshot
+} from '@shared/gameLog'
 
 export type GameLogLevel = 'missing' | 'stale' | 'ready' | 'live'
 
-export interface GameLogStatus {
+export interface GameLogSnapshot {
   level: GameLogLevel
   path: string | null
-  live: { matchId: number; startTime: number } | null
+  state: LogMatchSnapshot
+  /** True when the parsed state or level differs from the previous poll. */
+  changed: boolean
 }
 
 /** The log must be written to within this window to count as a running game. */
 const FRESH_MS = 3 * 60 * 1000
-const CHUNK_BYTES = 256 * 1024
-const MAX_CHUNKS = 64
-const PATH_TTL_MS = 30_000
+const BRIDGE_TAIL_BYTES = 256 * 1024
+const PATH_TTL_MS = 60_000
 
 let cachedPath: string | null = null
 let pathCheckedAt = 0
@@ -70,7 +76,9 @@ function libraryRoots(): string[] {
 }
 
 export function findConsoleLog(now = Date.now()): string | null {
-  if (cachedPath && now - pathCheckedAt < PATH_TTL_MS && existsSync(cachedPath)) return cachedPath
+  if (now - pathCheckedAt < PATH_TTL_MS) {
+    return cachedPath && existsSync(cachedPath) ? cachedPath : null
+  }
   pathCheckedAt = now
   for (const lib of libraryRoots()) {
     const candidate = join(lib, 'steamapps', 'common', 'Deadlock', 'game', 'citadel', 'console.log')
@@ -83,69 +91,132 @@ export function findConsoleLog(now = Date.now()): string | null {
   return null
 }
 
-function readChunk(fd: number, start: number, length: number): string {
-  const buf = Buffer.alloc(length)
-  const read = readSync(fd, buf, 0, length, start)
-  return buf.subarray(0, read).toString('utf8')
-}
+// ---------------------------------------------------------------- incremental log
 
-/** Walk the log backwards for the newest lobby line, so a long match log still resolves. */
-function findNewestLobbyEvent(path: string, now: number) {
-  const size = statSync(path).size
-  if (size <= 0) return null
+const tracker = new MatchLogTracker()
+let lastPath: string | null = null
+let offset = 0
+let partial = ''
+let lastSnapshot: LogMatchSnapshot = tracker.snapshot()
+let lastLevel: GameLogLevel = 'missing'
+
+let bridgeCache: { path: string; size: number; roster: BridgeRoster | null } | null = null
+
+function readNewText(path: string, from: number, to: number): string {
+  const length = to - from
+  if (length <= 0) return ''
+  const buf = Buffer.allocUnsafe(length)
   const fd = openSync(path, 'r')
   try {
-    let end = size
-    let carry = ''
-    for (let i = 0; i < MAX_CHUNKS && end > 0; i++) {
-      const start = Math.max(0, end - CHUNK_BYTES)
-      const text = readChunk(fd, start, end - start) + carry
-      const event = parseLastLobbyLine(text, now)
-      if (event) return event
-      // Keep a partial first line for the next chunk, and skip a tiny overlap.
-      const firstNewline = text.indexOf('\n')
-      carry = firstNewline >= 0 ? text.slice(0, firstNewline + 1) : text
-      end = start
+    let read = 0
+    while (read < length) {
+      const n = readSync(fd, buf, read, length - read, from + read)
+      if (n <= 0) break
+      read += n
     }
-    return null
+    return buf.subarray(0, read).toString('utf8')
   } finally {
     closeSync(fd)
   }
 }
 
-/** Newest Mod Manager live bridge panels in the log tail, when the bridge is installed. */
-export function readGameLogBridge(path: string): BridgeRoster | null {
-  try {
-    const size = statSync(path).size
-    if (size <= 0) return null
-    const start = Math.max(0, size - CHUNK_BYTES)
-    const fd = openSync(path, 'r')
-    try {
-      return parseBridgeRoster(readChunk(fd, start, size - start))
-    } finally {
-      closeSync(fd)
-    }
-  } catch {
-    return null
-  }
+function sameSnapshot(a: LogMatchSnapshot, b: LogMatchSnapshot): boolean {
+  return (
+    a.searching === b.searching &&
+    a.searchingSinceSec === b.searchingSinceSec &&
+    (a.match?.matchId ?? null) === (b.match?.matchId ?? null) &&
+    (a.match?.lobbyCreatedSec ?? null) === (b.match?.lobbyCreatedSec ?? null) &&
+    (a.match?.gameStartedSec ?? null) === (b.match?.gameStartedSec ?? null)
+  )
 }
 
-export function readGameLogStatus(now = Date.now()): GameLogStatus {
+function resetWatcher(path: string | null): void {
+  tracker.reset()
+  lastPath = path
+  offset = 0
+  partial = ''
+  bridgeCache = null
+}
+
+/**
+ * Cheap poll intended to run about once a second: stats the log, reads only
+ * newly appended bytes, and folds them into the match-state tracker.
+ */
+export function pollGameLog(now = Date.now()): GameLogSnapshot {
+  const prevLevel = lastLevel
+  const prevSnapshot = lastSnapshot
   const path = findConsoleLog(now)
-  if (!path) return { level: 'missing', path: null, live: null }
+  if (!path) {
+    if (lastPath !== null) resetWatcher(null)
+    lastLevel = 'missing'
+    lastSnapshot = { searching: false, searchingSinceSec: null, match: null }
+    return { level: lastLevel, path: null, state: lastSnapshot, changed: prevLevel !== 'missing' }
+  }
+  if (path !== lastPath) resetWatcher(path)
+  let stat: ReturnType<typeof statSync>
+  try {
+    stat = statSync(path)
+  } catch {
+    resetWatcher(null)
+    lastLevel = 'missing'
+    lastSnapshot = { searching: false, searchingSinceSec: null, match: null }
+    return { level: lastLevel, path: null, state: lastSnapshot, changed: prevLevel !== 'missing' }
+  }
+  if (now - stat.mtimeMs > FRESH_MS) {
+    // Keep the read offset (the log file can be several MB), but drop any match
+    // that was still open when the game stopped writing, so a closed game never
+    // leaves the popup stuck in a match.
+    if (lastLevel !== 'stale') {
+      tracker.reset()
+      bridgeCache = null
+    }
+    lastLevel = 'stale'
+    lastSnapshot = { searching: false, searchingSinceSec: null, match: null }
+    return {
+      level: lastLevel,
+      path,
+      state: lastSnapshot,
+      changed: prevLevel !== 'stale' || prevSnapshot.match !== null || prevSnapshot.searching
+    }
+  }
+  if (stat.size < offset) resetWatcher(path)
+  if (stat.size > offset) {
+    try {
+      const chunk = readNewText(path, offset, stat.size)
+      offset = stat.size
+      const text = partial + chunk
+      const lines = text.split('\n')
+      partial = lines.pop() ?? ''
+      for (const raw of lines) {
+        const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw
+        if (line) tracker.applyLine(line, now)
+      }
+    } catch {
+      /* a transiently locked log will be retried on the next poll */
+    }
+  }
+  const state = tracker.snapshot(now)
+  lastSnapshot = state
+  lastLevel = state.match ? 'live' : 'ready'
+  const changed = prevLevel !== lastLevel || !sameSnapshot(state, prevSnapshot)
+  return { level: lastLevel, path, state, changed }
+}
+
+/** Newest Mod Manager live bridge panels in the log tail, when the bridge is installed. */
+export function readCurrentBridge(): BridgeRoster | null {
+  const path = lastPath
+  if (!path) return null
   try {
     const stat = statSync(path)
-    if (now - stat.mtimeMs > FRESH_MS) return { level: 'stale', path, live: null }
-    const last = findNewestLobbyEvent(path, now)
-    if (last && last.action === 'created') {
-      const startTime = last.stampSec ?? Math.floor(stat.mtimeMs / 1000)
-      // A lobby line from hours ago with no "destroyed" line (crash/alt-f4) is not live.
-      if (now / 1000 - startTime < 3 * 3600) {
-        return { level: 'live', path, live: { matchId: last.matchId, startTime } }
-      }
-    }
-    return { level: 'ready', path, live: null }
+    if (bridgeCache && bridgeCache.path === path && bridgeCache.size === stat.size) return bridgeCache.roster
+    const size = stat.size
+    if (size <= 0) return null
+    const start = Math.max(0, size - BRIDGE_TAIL_BYTES)
+    const text = readNewText(path, start, size)
+    const roster = parseBridgeRoster(text)
+    bridgeCache = { path, size, roster }
+    return roster
   } catch {
-    return { level: 'missing', path: null, live: null }
+    return null
   }
 }

@@ -107,10 +107,6 @@ export async function toggleOverlay(): Promise<void> {
   await invoke('overlay:toggle')
 }
 
-export async function setOverlayLocked(locked: boolean): Promise<void> {
-  await invoke('overlay:setLocked', locked)
-}
-
 export async function resetOverlayPosition(): Promise<void> {
   await invoke('overlay:resetPosition')
 }

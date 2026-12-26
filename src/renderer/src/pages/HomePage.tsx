@@ -247,9 +247,9 @@ export function HomePage(): ReactNode {
               Their draft, your counter sheet.
             </h2>
             <p className="mt-2 max-w-[62ch] text-[13px] leading-relaxed text-[var(--f-dim)]">
-              Atlas watches the live match feed for your account and puts a small counter sheet on top of Deadlock the moment
-              you load in. It scans the enemy team, then lists the best counter items for your hero against each enemy. It is
-              click-through by default, so it never steals a shot.
+              Atlas puts a counter sheet on top of Deadlock. Pick the enemy heroes to see the best counter items for the
+              team, ranked by how many enemies each item counters, plus a priority list for every enemy. Drag it by the
+              header to move it away from your view.
             </p>
             <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
               {[
@@ -257,7 +257,7 @@ export function HomePage(): ReactNode {
                 ['Counter item picks for each enemy', <Sparkles key="i" className="size-3.5" aria-hidden />],
                 ['Enemies ranked by threat to your hero', <TrendingUp key="i" className="size-3.5" aria-hidden />],
                 ['Last 30 days of public match data', <Check key="i" className="size-3.5" aria-hidden />],
-                ['Click-through while locked', <Monitor key="i" className="size-3.5" aria-hidden />],
+                ['Drag by the header to move', <Monitor key="i" className="size-3.5" aria-hidden />],
                 ['Auto hide when the match ends', <Eye key="i" className="size-3.5" aria-hidden />]
               ].map(([label, icon]) => (
                 <li key={label as string} className="flex items-center gap-2 text-[12px] text-[var(--f-dim)]">
@@ -278,11 +278,6 @@ export function HomePage(): ReactNode {
                   <FieldKbd>Ctrl</FieldKbd>
                   <FieldKbd>Shift</FieldKbd>
                   <FieldKbd>O</FieldKbd> toggle
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <FieldKbd>Ctrl</FieldKbd>
-                  <FieldKbd>Shift</FieldKbd>
-                  <FieldKbd>L</FieldKbd> lock
                 </span>
               </span>
             </div>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MatchLogTracker,
   activeMatchFromRoster,
   bridgeRosterToRows,
   latestCompleteRoster,
@@ -54,6 +55,48 @@ describe('Deadlock console.log lobby lines', () => {
 
   it('returns null when the chunk has no lobby line', () => {
     expect(parseLastLobbyLine('nothing here\njust noise', now)).toBeNull()
+  })
+})
+
+describe('console.log queue and match state fallback', () => {
+  const now = new Date(2026, 11, 25, 14, 10, 0).getTime()
+
+  it('shows searching from the matchmaking line until the queue is cancelled', () => {
+    const tracker = new MatchLogTracker()
+    tracker.applyLine('12/25 14:00:00 Send msg 9010 (k_EMsgClientToGCStartMatchmaking)', now)
+    expect(tracker.snapshot(now)).toMatchObject({ searching: true, match: null })
+    tracker.applyLine('12/25 14:00:01 Send msg 9011 (k_EMsgClientToGCStopMatchmaking)', now)
+    expect(tracker.snapshot(now)).toMatchObject({ searching: false, match: null })
+  })
+
+  it('tracks queue, pregame lobby, game start and end in order', () => {
+    const tracker = new MatchLogTracker()
+    tracker.applyLine('12/25 14:00:00 Send msg 9010 (k_EMsgClientToGCStartMatchmaking)', now)
+    expect(tracker.snapshot(now).searching).toBe(true)
+
+    tracker.applyLine('12/25 14:00:05 Lobby 123 for Match 456 created', now)
+    const pregame = tracker.snapshot(now)
+    expect(pregame.searching).toBe(false)
+    expect(pregame.match).toMatchObject({ matchId: 456, gameStartedSec: null })
+
+    tracker.applyLine('12/25 14:01:00 OnGameStateChanged: GameInProgress (3)', now)
+    const live = tracker.snapshot(now)
+    expect(live.match?.matchId).toBe(456)
+    expect(live.match?.gameStartedSec).not.toBeNull()
+
+    tracker.applyLine('12/25 14:40:00 OnGameStateChanged: PostGame (4)', now)
+    expect(tracker.snapshot(now)).toMatchObject({ searching: false, match: null })
+  })
+
+  it('drops a lobby that never starts and a stale queue', () => {
+    const tracker = new MatchLogTracker()
+    tracker.applyLine('12/25 14:00:05 Lobby 123 for Match 456 created', now)
+    // Lobby was created more than 15 minutes ago and never reached GameInProgress.
+    expect(tracker.snapshot(now + 20 * 60 * 1000).match).toBeNull()
+
+    const queued = new MatchLogTracker()
+    queued.applyLine('12/25 14:00:00 Send msg 9010 (k_EMsgClientToGCStartMatchmaking)', now)
+    expect(queued.snapshot(now + 31 * 60 * 1000).searching).toBe(false)
   })
 })
 

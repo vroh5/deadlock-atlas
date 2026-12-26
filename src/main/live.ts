@@ -1,65 +1,88 @@
 import { EventEmitter } from 'node:events'
 import type {
-  CounterHintView,
-  HeroFormView,
-  HintItemView,
+  ActiveMatch,
+  CounterItemAssetMap,
+  HeroInfo,
   LiveMatchView,
   LiveState,
+  MatchClock,
   ModeKey,
   Settings
 } from '@shared/types'
-import { deriveLiveMatch, rankHints, recentForm, type RawHintInput } from '@shared/live'
-import { activeMatchFromRoster, bridgeRosterToRows, type LiveRosterRow } from '@shared/gameLog'
-import { decodeRank } from '@shared/ranks'
-import { apiGet } from './api'
-import { readGameLogBridge, readGameLogStatus } from './gameLog'
-import { fetchLiveRoster } from './liveRoster'
+import { deriveLiveMatch, type DerivedLive } from '@shared/live'
+import { COUNTER_HEROES, normalizeEnemySelection, resolveCounterHero } from '@shared/counterItems'
+import {
+  activeMatchFromRoster,
+  bridgeRosterToRows,
+  latestCompleteRoster,
+  type LiveRosterRow,
+  type LogMatchInfo
+} from '@shared/gameLog'
+import { pollGameLog, readCurrentBridge, type GameLogSnapshot } from './gameLog'
+import { fetchLiveRoster, RosterError } from './liveRoster'
 import {
   fetchActiveMatches,
-  getCounterItems,
-  getCounterMatrix,
+  getCounterHeroImages,
+  getCounterItemAssets,
   getHeroes,
-  getHeroMap,
   getSteamProfiles
 } from './atlas'
 
-interface FormResult {
-  form: HeroFormView
-  rankBadge: number | null
-  rankLabel: string | null
+const STATIC_RETRY_MS = 60_000
+const ROSTER_FETCH_TIMEOUT_MS = 12_000
+
+function emptyLog(): GameLogSnapshot {
+  return {
+    level: 'missing',
+    path: null,
+    state: { searching: false, searchingSinceSec: null, match: null },
+    changed: false
+  }
 }
 
-const FORM_TTL = 5 * 60 * 1000
-
 export class LiveService extends EventEmitter {
-  private state: LiveState
-  private timer: NodeJS.Timeout | null = null
+  private state!: LiveState
+  private refreshTimer: NodeJS.Timeout | null = null
+  private fastTimer: NodeJS.Timeout | null = null
   private polling = false
+  private pendingRefresh = false
+  private stopped = false
   private demo = false
   private demoTimer: NodeJS.Timeout | null = null
-  private formCache = new Map<string, { exp: number; data: FormResult }>()
-  private currentlyLoadingKey: string | null = null
-  private stopped = false
-  private gameLog: LiveState['gameLog'] = 'missing'
+  private demoView: LiveMatchView | null = null
+  private demoClock: MatchClock | null = null
+
+  private log: GameLogSnapshot = emptyLog()
+
+  private tracked: LiveState['tracked'] = null
+  private paused = false
+  private apiError: string | null = null
+  private lastPolledAt = 0
+  private fetchedAt: number | null = null
+  private lastEndedAt: number | null = null
+
+  private rosterView: LiveMatchView | null = null
+  private apiView: LiveMatchView | null = null
   private rosterCache: { matchId: number; rows: LiveRosterRow[]; at: number } | null = null
+  private rosterFetch: { matchId: number } | null = null
+  private rosterBackoff: { matchId: number; retryAt: number; failures: number } | null = null
+
+  private assets: CounterItemAssetMap = {}
+  private heroImages: Record<string, string> = {}
+  private heroMap = new Map<number, HeroInfo>()
+  private assetsLoading = false
+  private imagesLoading = false
+  private heroMapLoading = false
+  private assetsAttemptAt = 0
+  private imagesAttemptAt = 0
+  private heroMapAttemptAt = 0
+
+  private lastSignature = ''
+  private lastQuickRefreshAt = 0
 
   constructor(private readonly getSettings: () => Settings) {
     super()
-    this.state = this.emptyState('standby')
-  }
-
-  private emptyState(phase: LiveState['phase']): LiveState {
-    return {
-      phase,
-      match: null,
-      tracked: null,
-      fetchedAt: null,
-      polledAt: 0,
-      error: null,
-      demo: false,
-      lastEndedAt: null,
-      gameLog: this.gameLog
-    }
+    this.recompute(Date.now(), true)
   }
 
   getState(): LiveState {
@@ -68,43 +91,29 @@ export class LiveService extends EventEmitter {
 
   start(): void {
     this.stopped = false
+    this.fastTick()
+    if (this.fastTimer) clearInterval(this.fastTimer)
+    this.fastTimer = setInterval(() => this.fastTick(), 1000)
     void this.refreshNow('start')
   }
 
   stop(): void {
     this.stopped = true
-    if (this.timer) clearTimeout(this.timer)
+    if (this.refreshTimer) clearTimeout(this.refreshTimer)
+    if (this.fastTimer) clearInterval(this.fastTimer)
     if (this.demoTimer) clearTimeout(this.demoTimer)
-    this.timer = null
+    this.refreshTimer = null
+    this.fastTimer = null
     this.demoTimer = null
   }
 
   private schedule(): void {
     if (this.stopped) return
-    if (this.timer) clearTimeout(this.timer)
+    if (this.refreshTimer) clearTimeout(this.refreshTimer)
     const interval = Math.max(15000, this.getSettings().pollIntervalMs || 30000)
-    this.timer = setTimeout(() => {
+    this.refreshTimer = setTimeout(() => {
       void this.refreshNow('interval')
     }, interval)
-  }
-
-  private publish(): void {
-    this.emit('state', this.getState())
-  }
-
-  async refreshNow(reason = 'manual'): Promise<LiveState> {
-    if (this.stopped) return this.getState()
-    if (this.polling) return this.getState()
-    this.polling = true
-    try {
-      await this.poll(reason)
-    } catch (err) {
-      console.error('[live] poll failed unexpectedly:', err)
-    } finally {
-      this.polling = false
-      this.schedule()
-    }
-    return this.getState()
   }
 
   private trackedFromSettings(settings: Settings): LiveState['tracked'] {
@@ -116,111 +125,265 @@ export class LiveService extends EventEmitter {
     }
   }
 
+  // ------------------------------------------------------------ fast log tick
+
+  private fastTick(): void {
+    if (this.stopped) return
+    const now = Date.now()
+    this.log = pollGameLog(now)
+    const prevPhase = this.state.phase
+    const prevMatchId = this.state.match?.matchId ?? null
+    const changed = this.recompute(now)
+    if (changed) {
+      this.publish()
+      const nextMatchId = this.state.match?.matchId ?? null
+      if (this.state.phase !== prevPhase || nextMatchId !== prevMatchId) {
+        void this.refreshNow('phase-change')
+      }
+    }
+    const logMatch = this.log.level === 'live' ? this.log.state.match : null
+    if (logMatch && !(this.rosterView && this.rosterView.matchId === logMatch.matchId) && !this.demo) {
+      if (now - this.lastQuickRefreshAt >= 3000) {
+        this.lastQuickRefreshAt = now
+        void this.refreshNow('roster-wait')
+      }
+    }
+  }
+
+  async refreshNow(reason = 'manual'): Promise<LiveState> {
+    if (this.stopped) return this.getState()
+    if (this.polling) {
+      this.pendingRefresh = true
+      return this.getState()
+    }
+    this.polling = true
+    try {
+      await this.poll(reason)
+    } catch (err) {
+      console.error('[live] poll failed unexpectedly:', err)
+    } finally {
+      this.polling = false
+      this.schedule()
+      if (this.pendingRefresh && !this.stopped) {
+        this.pendingRefresh = false
+        setTimeout(() => void this.refreshNow('queued'), 0)
+      }
+    }
+    return this.getState()
+  }
+
+  private publish(): void {
+    this.emit('state', this.getState())
+  }
+
+  // -------------------------------------------------------------- static data
+
+  private async getHeroMapCached(): Promise<Map<number, HeroInfo>> {
+    if (this.heroMap.size > 0) return this.heroMap
+    if (this.heroMapLoading) {
+      return this.heroMap
+    }
+    const now = Date.now()
+    if (now - this.heroMapAttemptAt < STATIC_RETRY_MS) return this.heroMap
+    this.heroMapAttemptAt = now
+    this.heroMapLoading = true
+    try {
+      const heroes = await getHeroes()
+      this.heroMap = new Map(heroes.map((h) => [h.id, h]))
+      return this.heroMap
+    } catch {
+      return this.heroMap
+    } finally {
+      this.heroMapLoading = false
+    }
+  }
+
+  /** Kick off the cached assets/portraits/hero map fetch without blocking a poll. */
+  private ensureStaticData(): void {
+    const now = Date.now()
+    if (!this.assetsLoading && Object.keys(this.assets).length === 0 && now - this.assetsAttemptAt >= STATIC_RETRY_MS) {
+      this.assetsAttemptAt = now
+      this.assetsLoading = true
+      getCounterItemAssets()
+        .then((map) => {
+          if (Object.keys(map).length) {
+            this.assets = map
+            this.staticDataChanged()
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          this.assetsLoading = false
+        })
+    }
+    if (!this.imagesLoading && Object.keys(this.heroImages).length === 0 && now - this.imagesAttemptAt >= STATIC_RETRY_MS) {
+      this.imagesAttemptAt = now
+      this.imagesLoading = true
+      getCounterHeroImages()
+        .then((images) => {
+          if (Object.keys(images).length) {
+            this.heroImages = images
+            this.staticDataChanged()
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          this.imagesLoading = false
+        })
+    }
+    if (!this.heroMapLoading && this.heroMap.size === 0 && now - this.heroMapAttemptAt >= STATIC_RETRY_MS) {
+      this.heroMapAttemptAt = now
+      this.heroMapLoading = true
+      getHeroes()
+        .then((heroes) => {
+          this.heroMap = new Map(heroes.map((h) => [h.id, h]))
+          if (Object.keys(this.heroImages).length === 0) {
+            const images: Record<string, string> = {}
+            for (const h of heroes) {
+              const img = h.image || h.card
+              if (img) images[h.name.trim().toLowerCase()] = img
+            }
+            if (Object.keys(images).length) this.heroImages = images
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          this.heroMapLoading = false
+        })
+    }
+  }
+
+  private staticDataChanged(): void {
+    if (this.stopped) return
+    if (this.recompute(Date.now())) this.publish()
+  }
+
+  // --------------------------------------------------------------------- poll
+
   private async poll(reason: string): Promise<void> {
     const settings = this.getSettings()
-    const tracked = this.trackedFromSettings(settings)
-    const polledAt = Date.now()
+    const now = Date.now()
+    this.tracked = this.trackedFromSettings(settings)
+    this.paused = settings.paused
+    this.lastPolledAt = now
+    this.fetchedAt = now
+    let shouldPublish = true
 
     if (this.demo) {
-      await this.buildDemo(tracked, polledAt)
+      await this.buildDemo(this.tracked, now)
+      this.recompute(now, true)
       this.publish()
       return
     }
 
     if (settings.paused) {
-      const next: LiveState = {
-        ...this.emptyState('paused'),
-        tracked,
-        polledAt,
-        lastEndedAt: this.state.lastEndedAt
-      }
-      this.state = next
+      this.apiError = null
+      this.apiView = null
+      this.recompute(now, true)
       this.publish()
       return
     }
 
-    if (!settings.accountId) {
-      this.state = { ...this.emptyState('standby'), polledAt }
-      this.publish()
-      return
-    }
+    this.ensureStaticData()
+    this.log = pollGameLog(now)
 
     const accountId = settings.accountId
-    let matches: Awaited<ReturnType<typeof fetchActiveMatches>> = []
-    let feedError: string | null = null
-    try {
-      matches = await fetchActiveMatches(accountId)
-    } catch (err) {
-      feedError = err instanceof Error ? err.message : 'Could not reach the Deadlock API'
-    }
+    const logFresh = this.log.level !== 'missing' && this.log.level !== 'stale'
+    const logMatch = logFresh && this.log.level === 'live' ? this.log.state.match : null
+    const logSearching = logFresh && this.log.state.searching
 
-    if (this.getSettings().accountId !== accountId) return
-
-    // The Watch tab feed only covers the top ~200 matches. When Deadlock runs
-    // with -condebug its console.log names our lobby, and the live spectate
-    // stream then gives both teams for any match.
-    const log = readGameLogStatus()
-    this.gameLog = log.level
-
-    let derived = null
-    let logMatchWaiting = false
-    const heroMap = await getHeroMap().catch(() => new Map())
-    const heroLookup = (id: number) => {
-      const h = heroMap.get(id)
-      return h ? { name: h.name, image: h.image } : undefined
-    }
-    if (log.live) {
-      // Prefer the Mod Manager live bridge in the log (local, every 2 seconds);
-      // fall back to the community live spectate stream.
-      const bridge = log.path ? readGameLogBridge(log.path) : null
-      const roster = bridge
-        ? bridgeRosterToRows(bridge, accountId)
-        : await this.loadRoster(log.live.matchId)
-      if (roster && roster.some((r) => r.accountId === accountId)) {
-        const activeRow = matches.find((m) => m.match_id === log.live!.matchId) ?? null
-        const synthetic = activeMatchFromRoster({
-          matchId: log.live.matchId,
-          startTime: log.live.startTime,
-          roster,
-          activeRow
-        })
-        derived = deriveLiveMatch(synthetic, { myAccountId: accountId, heroLookup })
+    this.apiError = null
+    if (logMatch) {
+      this.apiView = null
+      this.rosterView = await this.buildLogView(logMatch, now)
+    } else if (logSearching) {
+      this.apiView = null
+      this.rosterView = null
+    } else {
+      this.rosterView = null
+      if (accountId) {
+        let matches: ActiveMatch[] = []
+        let feedError: string | null = null
+        try {
+          matches = await fetchActiveMatches(accountId)
+        } catch (err) {
+          feedError = err instanceof Error ? err.message : 'Could not reach the Deadlock API'
+        }
+        if (this.getSettings().accountId !== accountId) {
+          return
+        }
+        this.apiError = feedError
+        this.apiView = await this.deriveFromFeed(matches, accountId, now)
+      } else {
+        this.apiView = null
       }
-      if (!derived) logMatchWaiting = true
     }
-    if (!derived) {
-      for (const match of matches) {
-        const d = deriveLiveMatch(match, { myAccountId: accountId, heroLookup })
-        if (d) {
-          derived = d
-          break
+
+    const changed = this.recompute(now, true)
+    if (changed || shouldPublish) this.publish()
+    void reason
+  }
+
+  private heroLookup = (id: number): { name: string; image: string } | undefined => {
+    const h = this.heroMap.get(id)
+    return h ? { name: h.name, image: h.image } : undefined
+  }
+
+  private async deriveFromFeed(matches: ActiveMatch[], accountId: number, now: number): Promise<LiveMatchView | null> {
+    if (!matches.length) return null
+    await this.getHeroMapCached()
+    const nowSec = Math.floor(now / 1000)
+    for (const match of matches) {
+      const derived = deriveLiveMatch(match, { myAccountId: accountId, heroLookup: this.heroLookup, nowSec })
+      if (derived) return this.toView(derived, accountId, now)
+    }
+    return null
+  }
+
+  private async buildLogView(logMatch: LogMatchInfo, now: number): Promise<LiveMatchView | null> {
+    const accountId = this.tracked?.accountId ?? 0
+    const nowSec = Math.floor(now / 1000)
+    // 1) Local Mod Manager bridge lines in the log, when present.
+    const bridge = readCurrentBridge()
+    if (bridge) {
+      const rows = bridgeRosterToRows(bridge, accountId)
+      if (rows.length) {
+        const heroMap = await this.getHeroMapCached()
+        if (heroMap.size > 0 || bridge.enemies.every((e) => e.heroId > 0)) {
+          const view = await this.deriveRows(logMatch, rows, accountId, nowSec, now)
+          if (view) return view
         }
       }
     }
-
-    const prev = this.state.match
-    if (!derived) {
-      const ended = Boolean(prev)
-      this.hintsLoadingKey = null
-      this.state = {
-        ...this.emptyState('standby'),
-        tracked,
-        polledAt,
-        fetchedAt: Date.now(),
-        error: logMatchWaiting
-          ? 'Match found in the game log, but the live lineups did not load yet. Atlas will retry.'
-          : feedError,
-        lastEndedAt: ended ? Date.now() : this.state.lastEndedAt
-      }
-      this.publish()
-      return
+    // 2) Cached or freshly streamed community spectate roster.
+    if (this.rosterCache && this.rosterCache.matchId === logMatch.matchId) {
+      const view = await this.deriveRows(logMatch, this.rosterCache.rows, accountId, nowSec, now)
+      if (view) return view
+      return null
     }
+    this.ensureRoster(logMatch.matchId)
+    return null
+  }
 
-    const sameMatch = prev && prev.matchId === derived.matchId && prev.myHeroId === derived.myHeroId && prev.mode === derived.mode
-    const baseView: LiveMatchView = {
+  private async deriveRows(
+    logMatch: LogMatchInfo,
+    rows: LiveRosterRow[],
+    accountId: number,
+    nowSec: number,
+    now: number
+  ): Promise<LiveMatchView | null> {
+    const startTime = logMatch.gameStartedSec ?? logMatch.lobbyCreatedSec ?? nowSec
+    const synthetic = activeMatchFromRoster({ matchId: logMatch.matchId, startTime, roster: rows })
+    await this.getHeroMapCached()
+    const derived = deriveLiveMatch(synthetic, { myAccountId: accountId, heroLookup: this.heroLookup, nowSec })
+    return derived ? this.toView(derived, accountId, now) : null
+  }
+
+  private toView(derived: DerivedLive, accountId: number, now: number): LiveMatchView {
+    return {
       matchId: derived.matchId,
       startTime: derived.startTime,
-      snapshotAt: Math.floor(Date.now() / 1000),
+      snapshotAt: Math.floor(now / 1000),
       elapsedS: derived.elapsedS,
       modeLabel: derived.modeLabel,
       mode: derived.mode,
@@ -237,160 +400,230 @@ export class LiveService extends EventEmitter {
       lead: derived.lead,
       brawl: derived.brawl,
       spectators: derived.spectators,
-      hints: sameMatch ? prev.hints : [],
-      hintsLoading: sameMatch ? prev.hintsLoading : true,
-      form: sameMatch ? prev.form : null,
-      rankBadge: sameMatch ? prev.rankBadge : null,
-      rankLabel: sameMatch ? prev.rankLabel : null
+      hints: [],
+      hintsLoading: false,
+      form: null,
+      rankBadge: null,
+      rankLabel: null
     }
-    this.state = {
-      phase: 'inMatch',
-      match: baseView,
-      tracked,
-      fetchedAt: Date.now(),
-      polledAt,
-      error: null,
-      demo: false,
-      lastEndedAt: this.state.lastEndedAt,
-      gameLog: this.gameLog
-    }
-    this.publish()
-
-    const key = `${derived.matchId}:${derived.myHeroId}:${derived.mode}`
-    if (!sameMatch || baseView.hintsLoading || !baseView.form) {
-      void this.enrich(key, accountId, derived.myHeroId, baseView)
-    }
-    void reason
   }
 
-  private hintsLoadingKey: string | null = null
-
-  private async loadRoster(matchId: number): Promise<LiveRosterRow[] | null> {
-    const cached = this.rosterCache
-    if (cached && cached.matchId === matchId && Date.now() - cached.at < 20_000) return cached.rows
-    try {
-      const rows = await fetchLiveRoster(matchId)
-      if (rows.length) {
+  private ensureRoster(matchId: number): void {
+    if (this.rosterCache && this.rosterCache.matchId === matchId) return
+    if (this.rosterFetch && this.rosterFetch.matchId === matchId) return
+    const now = Date.now()
+    if (this.rosterBackoff && this.rosterBackoff.matchId === matchId && now < this.rosterBackoff.retryAt) return
+    this.rosterFetch = { matchId }
+    fetchLiveRoster(matchId, ROSTER_FETCH_TIMEOUT_MS)
+      .then((rows) => {
+        this.rosterFetch = null
+        if (!rows.length || !latestCompleteRoster(rows)) {
+          throw new RosterError('not_ready', 'Live roster incomplete', 10_000)
+        }
         this.rosterCache = { matchId, rows, at: Date.now() }
-        return rows
-      }
-    } catch (err) {
-      console.warn('[live] live roster unavailable:', err instanceof Error ? err.message : err)
-    }
-    if (cached && cached.matchId === matchId && Date.now() - cached.at < 10 * 60_000) return cached.rows
-    return null
-  }
-
-  private async enrich(key: string, accountId: number, myHeroId: number, view: LiveMatchView): Promise<void> {
-    try {
-      const [hints, formResult] = await Promise.all([
-        view.hints.length ? Promise.resolve(view.hints) : this.loadHints(view),
-        this.loadForm(accountId, myHeroId).catch(() => null)
-      ])
-      const cur = this.state.match
-      if (!cur || cur.matchId !== view.matchId || cur.myHeroId !== myHeroId) return
-      this.state = {
-        ...this.state,
-        match: {
-          ...cur,
-          hints,
-          hintsLoading: false,
-          form: formResult?.form ?? cur.form,
-          rankBadge: formResult ? formResult.rankBadge : cur.rankBadge,
-          rankLabel: formResult ? formResult.rankLabel : cur.rankLabel
-        }
-      }
-      void key
-      this.publish()
-    } catch (err) {
-      console.warn('[live] hint enrichment failed:', err)
-      const cur = this.state.match
-      if (cur && cur.matchId === view.matchId) {
-        this.state = { ...this.state, match: { ...cur, hintsLoading: false } }
-        this.publish()
-      }
-    }
-  }
-
-  private async loadHints(view: LiveMatchView): Promise<CounterHintView[]> {
-    const matrix = await getCounterMatrix(view.mode).catch(() => null)
-    const enemies = view.enemies
-    const raw: RawHintInput[] = await Promise.all(
-      enemies.map(async (enemy) => {
-        const cell = matrix?.get(`${enemy.heroId}:${view.myHeroId}`)
-        let items: HintItemView[] = []
-        try {
-          const got = await getCounterItems(view.myHeroId, enemy.heroId, view.mode)
-          items = got.map((i) => ({ id: i.id, name: i.name, image: i.image, winRate: i.winRate, matches: i.matches }))
-        } catch {
-          items = []
-        }
-        return {
-          enemyHeroId: enemy.heroId,
-          enemyName: enemy.heroName,
-          enemyImage: enemy.heroImage,
-          enemyWins: cell ? cell.wins : null,
-          enemyMatches: cell?.matches ?? 0,
-          items
+        this.rosterBackoff = null
+        if (this.stopped) return
+        if (this.polling) {
+          this.pendingRefresh = true
+        } else {
+          void this.refreshNow('roster-ready')
         }
       })
-    )
-    return rankHints(raw, 6)
+      .catch((err: unknown) => {
+        this.rosterFetch = null
+        const failures = this.rosterBackoff && this.rosterBackoff.matchId === matchId ? this.rosterBackoff.failures + 1 : 1
+        const base =
+          err instanceof RosterError && err.retryAfterMs !== null
+            ? err.retryAfterMs
+            : err instanceof RosterError && err.kind === 'rate_limited'
+              ? 30_000
+              : 15_000
+        const exponential = Math.min(120_000, ROSTER_FETCH_TIMEOUT_MS * 2 ** Math.min(failures - 1, 3))
+        const backoff = Math.min(5 * 60_000, Math.max(base, exponential))
+        this.rosterBackoff = { matchId, retryAt: Date.now() + backoff, failures }
+        if (failures === 1 || failures % 4 === 0) {
+          console.warn('[live] live roster unavailable:', err instanceof Error ? err.message : err)
+        }
+      })
   }
 
-  private async loadForm(accountId: number, heroId: number): Promise<FormResult | null> {
-    const key = `${accountId}:${heroId}`
-    const cached = this.formCache.get(key)
-    if (cached && cached.exp > Date.now()) return cached.data
+  // ------------------------------------------------------------ state builder
 
-    interface RawHeroStatRow {
-      hero_id: number
-      matches_played?: number
-      wins?: number
+  private minimalMatch(
+    matchId: number,
+    startTime: number,
+    accountId: number,
+    enemies: Array<{ heroId: number; heroName: string }>
+  ): LiveMatchView {
+    const mapped = enemies.map((e, index) => {
+      const hero = this.heroMap.get(e.heroId)
+      const canonical = resolveCounterHero(hero?.name) ?? resolveCounterHero(e.heroName)
+      const name = canonical ?? (hero?.name || e.heroName || `Hero ${e.heroId}`)
+      return {
+        accountId: -(index + 1),
+        heroId: e.heroId,
+        heroName: name,
+        heroImage: hero?.image ?? this.heroImages[name.trim().toLowerCase()] ?? '',
+        isMe: false,
+        abandoned: false
+      }
+    })
+    return {
+      matchId,
+      startTime,
+      snapshotAt: Math.floor(Date.now() / 1000),
+      elapsedS: 0,
+      modeLabel: 'Unranked',
+      mode: 'unranked',
+      region: '',
+      myAccountId: accountId,
+      myHeroId: 0,
+      myHeroName: '',
+      myHeroImage: '',
+      myTeam: 0,
+      allies: [],
+      enemies: mapped,
+      myTeamSouls: 0,
+      enemyTeamSouls: 0,
+      lead: 0,
+      brawl: null,
+      spectators: null,
+      hints: [],
+      hintsLoading: false,
+      form: null,
+      rankBadge: null,
+      rankLabel: null
     }
-    interface RawHistoryRow {
-      hero_id: number
-      player_match_outcome?: number | null
-      start_time?: number
+  }
+
+  /** Fill an enemy-less match with the manually chosen enemy team, when available. */
+  private applyManualEnemies(match: LiveMatchView, accountId: number): LiveMatchView {
+    if (match.enemies.length > 0) return match
+    const selected = normalizeEnemySelection(this.getSettings().overlay.panel.selectedHeroes)
+    if (!selected.length) return match
+    const byName = new Map<string, HeroInfo>()
+    for (const hero of this.heroMap.values()) {
+      const key = resolveCounterHero(hero.name)
+      if (key) byName.set(key, hero)
+    }
+    const enemies = selected.map((name, index) => {
+      const hero = byName.get(name)
+      return {
+        accountId: -(1000 + index),
+        heroId: hero?.id ?? 0,
+        heroName: name,
+        heroImage: this.heroImages[name.toLowerCase()] ?? hero?.image ?? '',
+        isMe: false,
+        abandoned: false
+      }
+    })
+    return { ...match, myAccountId: match.myAccountId || accountId, enemies }
+  }
+
+  /** Rebuild the public state from the latest log / feed signals. */
+  private recompute(now: number, force = false): boolean {
+    const logFresh = this.log.level !== 'missing' && this.log.level !== 'stale'
+    const logMatch = logFresh && this.log.level === 'live' ? this.log.state.match : null
+    const logStarted = logMatch && logMatch.gameStartedSec !== null ? logMatch : null
+    const logPregame = logMatch && logMatch.gameStartedSec === null ? logMatch : null
+    const logSearching = logFresh && this.log.state.searching
+    const accountId = this.tracked?.accountId ?? 0
+    const nowSec = Math.floor(now / 1000)
+
+    let phase: LiveState['phase'] = 'standby'
+    let match: LiveMatchView | null = null
+    let clock: MatchClock | null = null
+
+    if (this.paused) {
+      phase = 'paused'
+    } else if (this.demo && this.demoView) {
+      phase = 'inMatch'
+      const base = this.demoClock
+      match = this.demoView
+      clock = base
+        ? {
+            seconds: base.seconds + Math.max(0, Math.floor((now - base.atMs) / 1000)),
+            atMs: now,
+            running: base.running
+          }
+        : null
+    } else if (logStarted) {
+      phase = 'inMatch'
+      if (this.rosterView && this.rosterView.matchId === logStarted.matchId) {
+        match = this.rosterView
+      } else {
+        match = this.minimalMatch(
+          logStarted.matchId,
+          logStarted.gameStartedSec ?? nowSec,
+          accountId,
+          []
+        )
+      }
+      clock = {
+        seconds: Math.max(0, nowSec - logStarted.gameStartedSec!),
+        atMs: now,
+        running: true
+      }
+      match.elapsedS = clock.seconds
+      match.snapshotAt = nowSec
+    } else if (this.apiView && !logSearching && !logPregame) {
+      phase = 'inMatch'
+      match = this.apiView
+      clock = { seconds: Math.max(0, nowSec - this.apiView.startTime), atMs: now, running: true }
+      match.elapsedS = clock.seconds
+      match.snapshotAt = nowSec
+    } else if (logSearching || logPregame) {
+      // Queue pill shows from matchmaking start through the draft, until gameplay begins.
+      phase = 'searching'
     }
 
-    const [heroRows, history, rankRaw, heroMap] = await Promise.all([
-      apiGet<RawHeroStatRow[]>('/v1/players/hero-stats', { account_ids: accountId }, { ttlMs: FORM_TTL, disk: true }),
-      apiGet<RawHistoryRow[]>(`/v1/players/${accountId}/match-history`, undefined, {
-        ttlMs: FORM_TTL,
-        disk: true,
-        timeoutMs: 18_000
-      }).catch(() => [] as RawHistoryRow[]),
-      apiGet<{ badge?: number }>(`/v1/players/${accountId}/rank`, undefined, { ttlMs: FORM_TTL, disk: true }).catch(() => null),
-      getHeroMap().catch(() => new Map())
-    ])
+    if (match) match = this.applyManualEnemies(match, accountId)
 
-    const hero = heroMap.get(heroId)
-    const row = heroRows.find((r) => r.hero_id === heroId)
-    const matches = Number(row?.matches_played ?? 0)
-    const wins = Number(row?.wins ?? 0)
-    const recent = recentForm(
-      history
-        .filter((h) => h.hero_id === heroId)
-        .sort((a, b) => Number(b.start_time ?? 0) - Number(a.start_time ?? 0)),
-      8
-    )
-    const rank = decodeRank(rankRaw?.badge ?? 0)
-    const data: FormResult = {
-      form: {
-        heroId,
-        heroName: hero?.name ?? `Hero ${heroId}`,
-        heroImage: hero?.image ?? '',
-        matches,
-        wins,
-        winRate: matches > 0 ? (wins / matches) * 100 : 0,
-        recent
-      },
-      rankBadge: rank.badge || null,
-      rankLabel: rank.badge ? rank.label : null
+    const prevPhase = (this.state as LiveState | undefined)?.phase
+    if (prevPhase === 'inMatch' && phase !== 'inMatch' && !this.demo) {
+      this.lastEndedAt = now
     }
-    this.formCache.set(key, { exp: Date.now() + FORM_TTL, data })
-    return data
+
+    const next: LiveState = {
+      phase,
+      match,
+      matchClock: clock,
+      tracked: this.tracked,
+      fetchedAt: this.fetchedAt,
+      polledAt: this.lastPolledAt,
+      error: phase === 'inMatch' || phase === 'searching' ? null : this.apiError,
+      demo: this.demo,
+      lastEndedAt: this.lastEndedAt,
+      gameLog: this.log.level,
+      counterAssets: this.assets,
+      heroImages: this.heroImages
+    }
+
+    const signature = this.signatureOf(next)
+    const changed = signature !== this.lastSignature
+    this.state = next
+    if (changed) this.lastSignature = signature
+    return changed || force
+  }
+
+  private signatureOf(s: LiveState): string {
+    const m = s.match
+    return [
+      s.phase,
+      s.demo ? 1 : 0,
+      s.tracked?.accountId ?? '',
+      s.gameLog,
+      s.error ?? '',
+      s.matchClock ? (s.matchClock.running ? 'r' : 'p') : '-',
+      m
+        ? `${m.matchId}:${m.myHeroId}:${m.myHeroName}:${m.mode}:${m.enemies
+            .map((e) => `${e.heroId}:${e.heroName}`)
+            .join(',')}`
+        : '',
+      Object.keys(s.counterAssets).sort().join(','),
+      Object.keys(s.heroImages).sort().join(','),
+      s.lastEndedAt ?? ''
+    ].join('|')
   }
 
   // ------------------------------------------------------------------ demo mode
@@ -409,6 +642,8 @@ export class LiveService extends EventEmitter {
     this.demo = false
     if (this.demoTimer) clearTimeout(this.demoTimer)
     this.demoTimer = null
+    this.demoView = null
+    this.demoClock = null
     await this.refreshNow('demo-stop')
   }
 
@@ -416,90 +651,63 @@ export class LiveService extends EventEmitter {
     return this.demo
   }
 
-  private async buildDemo(tracked: LiveState['tracked'], polledAt: number): Promise<void> {
-    const heroes = await getHeroes().catch(() => [])
-    if (!heroes.length) {
-      this.state = { ...this.emptyState('standby'), tracked, polledAt, error: 'Demo mode needs the hero list (offline?)', demo: true }
-      return
+  private async buildDemo(tracked: LiveState['tracked'], now: number): Promise<void> {
+    this.ensureStaticData()
+    const heroes = await getHeroes().catch(() => [] as HeroInfo[])
+    const byName = new Map<string, HeroInfo>()
+    for (const hero of heroes) {
+      const key = resolveCounterHero(hero.name)
+      if (key) byName.set(key, hero)
     }
-    const myHero = heroes.find((h) => /haze/i.test(h.name)) ?? heroes[0]
-    const others = heroes.filter((h) => h.id !== myHero.id)
-    const enemyNames = ['Bebop', 'Seven', 'Abrams', 'Wraith', 'Kelvin', 'Shiv', 'Lash', 'Infernus']
-    const enemyHeroes = enemyNames
-      .map((n) => others.find((h) => h.name.toLowerCase() === n.toLowerCase()))
-      .filter((h): h is (typeof heroes)[number] => Boolean(h))
-    const enemyIds = new Set(enemyHeroes.map((h) => h.id))
-    const pool = others.filter((h) => !enemyIds.has(h.id))
-    const allies = [myHero, ...pool.slice(0, 5)]
-    const enemies = (enemyHeroes.length ? enemyHeroes : others.slice(0, 6)).slice(0, 6)
+    const enemyNames = ['Bebop', 'Seven', 'Abrams', 'Wraith', 'Kelvin', 'Shiv']
+    const myHeroName = 'Haze'
+    const imageOf = (name: string): string =>
+      byName.get(name)?.image ?? this.heroImages[name.toLowerCase()] ?? ''
+    const player = (name: string, accountId: number, isMe = false) => ({
+      accountId,
+      heroId: byName.get(name)?.id ?? 0,
+      heroName: name,
+      heroImage: imageOf(name),
+      isMe,
+      abandoned: false
+    })
+    const allyNames = [myHeroName, ...COUNTER_HEROES.filter((h) => h !== myHeroName && !enemyNames.includes(h)).slice(0, 5)]
 
-    const now = Math.floor(Date.now() / 1000)
-    const mySouls = 154_400
-    const enemySouls = 133_300
+    const nowSec = Math.floor(now / 1000)
+    // 26:00 puts the demo in the late stage so every row shows the full four-item counter plan.
+    const elapsed = 26 * 60
     const mode: ModeKey = 'ranked'
     const view: LiveMatchView = {
       matchId: 159342637,
-      startTime: now - 764,
-      snapshotAt: now,
-      elapsedS: 764,
+      startTime: nowSec - elapsed,
+      snapshotAt: nowSec,
+      elapsedS: elapsed,
       modeLabel: 'Ranked',
       mode,
       region: 'Europe',
-      myAccountId: 0,
-      myHeroId: myHero.id,
-      myHeroName: myHero.name,
-      myHeroImage: myHero.image,
+      myAccountId: tracked?.accountId ?? 0,
+      myHeroId: byName.get(myHeroName)?.id ?? 0,
+      myHeroName,
+      myHeroImage: imageOf(myHeroName),
       myTeam: 0,
-      allies: allies.map((h, i) => ({
-        accountId: 900000 + i,
-        heroId: h.id,
-        heroName: h.name,
-        heroImage: h.image,
-        isMe: i === 0,
-        abandoned: false
-      })),
-      enemies: enemies.map((h, i) => ({
-        accountId: 910000 + i,
-        heroId: h.id,
-        heroName: h.name,
-        heroImage: h.image,
-        isMe: false,
-        abandoned: false
-      })),
-      myTeamSouls: mySouls,
-      enemyTeamSouls: enemySouls,
-      lead: mySouls - enemySouls,
+      allies: allyNames.map((name, i) => player(name, 900000 + i, i === 0)),
+      enemies: enemyNames.map((name, i) => player(name, 910000 + i)),
+      myTeamSouls: 154400,
+      enemyTeamSouls: 133300,
+      lead: 21100,
       brawl: null,
       spectators: 4,
       hints: [],
-      hintsLoading: true,
-      form: {
-        heroId: myHero.id,
-        heroName: myHero.name,
-        heroImage: myHero.image,
-        matches: 21,
-        wins: 12,
-        winRate: (12 / 21) * 100,
-        recent: ['W', 'L', 'W', 'W', 'L', 'W', 'W', 'L']
-      },
-      rankBadge: 83,
-      rankLabel: decodeRank(83).label
+      hintsLoading: false,
+      form: null,
+      rankBadge: null,
+      rankLabel: null
     }
-    this.state = {
-      phase: 'inMatch',
-      match: view,
-      tracked: tracked ?? { accountId: 0, name: 'Demo player', avatar: null },
-      fetchedAt: Date.now(),
-      polledAt,
-      error: null,
-      demo: true,
-      lastEndedAt: null,
-      gameLog: this.gameLog
-    }
-    const hints = await this.loadHints(view).catch(() => [])
-    const cur = this.state.match
-    if (cur && this.demo) {
-      this.state = { ...this.state, match: { ...cur, hints, hintsLoading: false } }
+    this.apiError = null
+    this.demoView = view
+    this.demoClock = { seconds: elapsed, atMs: now, running: true }
+    if (!this.tracked) {
+      this.tracked = tracked ?? { accountId: 0, name: 'Demo player', avatar: null }
     }
   }
 }

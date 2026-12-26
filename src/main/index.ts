@@ -10,8 +10,18 @@ import type {
   Settings,
   SettingsPatch
 } from '@shared/types'
+import {
+  OVERLAY_DEFAULT_HEIGHT,
+  OVERLAY_DESIGN_WIDTH,
+  OVERLAY_MAX_OPACITY,
+  OVERLAY_MIN_OPACITY,
+  OVERLAY_SCALE_MAX,
+  OVERLAY_SCALE_MIN
+} from '@shared/types'
 import { clamp } from '@shared/format'
+import { DEMO_HEROES, normalizeEnemySelection } from '@shared/counterItems'
 import { getSettings, initStore, updateSettings } from './store'
+import { counterDataPath, getCounterData, initCounterData, stopCounterData } from './counters'
 import { initApiCache } from './api'
 import {
   getHeroCounters,
@@ -29,19 +39,20 @@ import {
 } from './atlas'
 import { LiveService, primeProfile } from './live'
 
-const OVERLAY_W = 500
-const OVERLAY_H = 430
-
 let mainWindow: BrowserWindow | null = null
 let overlayWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let live: LiveService
 let quitting = false
 let hotkeyErrors: string[] = []
-/** Overlay was explicitly shown by the user while no match is running (standby pill). */
+/** Overlay was explicitly shown by the user while no match is running. */
 let forceShown = false
 /** Overlay was hidden by the user while a match is running. */
 let hiddenByUser = false
+/** Natural (100% scale) height of the overlay content, reported by the renderer. */
+let overlayNaturalHeight = OVERLAY_DEFAULT_HEIGHT
+/** Picks saved before the demo roster replaced them; restored when the demo ends. */
+let demoPrevHeroes: string[] | null = null
 
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
@@ -78,35 +89,95 @@ function sendToAll(channel: string, payload: unknown): void {
   }
 }
 
+function overlayScale(): number {
+  return clamp(Number(getSettings().overlay.scale) || OVERLAY_SCALE_MAX, OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX)
+}
+
 function overlayConfig(): OverlayConfig {
   const s = getSettings()
   return {
-    locked: s.overlay.locked,
     opacity: s.overlay.opacity,
     enabled: s.overlay.enabled,
     demo: live ? live.isDemo() : false,
     forceShown,
-    bounds: s.overlay.bounds
+    scale: s.overlay.scale
+  }
+}
+
+/** Window size for the current scale and the last reported content height. */
+function overlaySize(): { width: number; height: number } {
+  const scale = overlayScale()
+  return {
+    width: Math.max(1, Math.round(OVERLAY_DESIGN_WIDTH * scale)),
+    height: Math.max(1, Math.round(overlayNaturalHeight * scale))
   }
 }
 
 function overlayBounds(): { x: number; y: number; width: number; height: number } {
   const s = getSettings()
-  if (s.overlay.bounds) {
-    const b = s.overlay.bounds
+  const { width, height } = overlaySize()
+  if (s.overlay.position) {
+    const p = s.overlay.position
     const onSomeDisplay = screen.getAllDisplays().some((d) => {
       const wa = d.workArea
-      return b.x + 80 > wa.x && b.x + 80 < wa.x + wa.width && b.y + 40 > wa.y && b.y + 40 < wa.y + wa.height
+      return p.x + 80 > wa.x && p.x + 80 < wa.x + wa.width && p.y + 40 > wa.y && p.y + 40 < wa.y + wa.height
     })
-    if (onSomeDisplay) return { x: b.x, y: b.y, width: b.width || OVERLAY_W, height: b.height || OVERLAY_H }
+    if (onSomeDisplay) return { x: p.x, y: p.y, width, height }
   }
   const wa = screen.getPrimaryDisplay().workArea
   return {
-    x: Math.round(wa.x + (wa.width - OVERLAY_W) / 2),
+    x: Math.round(wa.x + (wa.width - width) / 2),
     y: Math.round(wa.y + 72),
-    width: OVERLAY_W,
-    height: OVERLAY_H
+    width,
+    height
   }
+}
+
+function clampToWorkArea(
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): { x: number; y: number } {
+  const display = screen.getDisplayNearestPoint({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) })
+  const wa = display.workArea
+  return {
+    x: Math.round(clamp(x, wa.x, Math.max(wa.x, wa.x + wa.width - width))),
+    y: Math.round(clamp(y, wa.y, Math.max(wa.y, wa.y + wa.height - height)))
+  }
+}
+
+/** Apply the current scale (page zoom) and content size to the overlay window. */
+function applyOverlayGeometry(): void {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return
+  const scale = overlayScale()
+  try {
+    overlayWindow.webContents.setZoomFactor(scale)
+  } catch {
+    /* zoom is unavailable before the page loads; webPreferences sets it too */
+  }
+  const { width, height } = overlaySize()
+  const b = overlayWindow.getBounds()
+  const pos = clampToWorkArea(b.x, b.y, width, height)
+  if (b.x !== pos.x || b.y !== pos.y || b.width !== width || b.height !== height) {
+    overlayWindow.setBounds({ x: pos.x, y: pos.y, width, height })
+  }
+}
+
+let overlaySaveTimer: NodeJS.Timeout | null = null
+
+/** Persist the overlay's top-left corner after a move (debounced). */
+function scheduleOverlayPositionSave(): void {
+  if (overlaySaveTimer) clearTimeout(overlaySaveTimer)
+  overlaySaveTimer = setTimeout(() => {
+    overlaySaveTimer = null
+    if (!overlayWindow || overlayWindow.isDestroyed()) return
+    const b = overlayWindow.getBounds()
+    const current = getSettings().overlay.position
+    if (current && current.x === b.x && current.y === b.y) return
+    const next = updateSettings({ overlay: { position: { x: b.x, y: b.y } } })
+    sendToAll('settings:changed', next)
+  }, 160)
 }
 
 function createMainWindow(): void {
@@ -168,7 +239,7 @@ function createOverlayWindow(): void {
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
-    focusable: false,
+    focusable: true,
     hasShadow: false,
     roundedCorners: false,
     title: 'Deadlock Atlas Overlay',
@@ -178,18 +249,14 @@ function createOverlayWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      backgroundThrottling: false
+      backgroundThrottling: false,
+      zoomFactor: overlayScale()
     }
   })
   overlayWindow.setAlwaysOnTop(true, 'screen-saver')
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-  overlayWindow.setIgnoreMouseEvents(true, { forward: true })
-  overlayWindow.on('moved', () => {
-    if (!overlayWindow) return
-    const [x, y] = overlayWindow.getPosition()
-    const [width, height] = overlayWindow.getSize()
-    updateSettings({ overlay: { bounds: { x, y, width, height } } })
-  })
+  overlayWindow.setIgnoreMouseEvents(false)
+  overlayWindow.on('moved', scheduleOverlayPositionSave)
   overlayWindow.on('close', (e) => {
     if (!quitting) {
       e.preventDefault()
@@ -210,12 +277,14 @@ function shouldShowOverlay(): boolean {
   const s = getSettings()
   if (!s.overlay.enabled) return false
   const state = live.getState()
-  if (state.phase === 'inMatch') return !hiddenByUser
+  if (state.phase === 'inMatch' || state.phase === 'searching') return !hiddenByUser
+  if (state.phase === 'paused') return false
   return forceShown
 }
 
 function syncOverlay(): void {
   if (!overlayWindow) return
+  if (shouldShowOverlay()) applyOverlayGeometry()
   const show = shouldShowOverlay()
   const cfg = overlayConfig()
   if (show) {
@@ -223,6 +292,8 @@ function syncOverlay(): void {
     overlayWindow.webContents.send('overlay:config', cfg)
   } else if (overlayWindow.isVisible()) {
     overlayWindow.hide()
+  } else {
+    overlayWindow.webContents.send('overlay:config', cfg)
   }
   updateTray()
 }
@@ -230,15 +301,9 @@ function syncOverlay(): void {
 function applyOverlayInteraction(): void {
   if (!overlayWindow) return
   const s = getSettings()
-  if (s.overlay.locked) {
-    overlayWindow.setIgnoreMouseEvents(true, { forward: true })
-    overlayWindow.setFocusable(false)
-  } else {
-    overlayWindow.setIgnoreMouseEvents(false)
-    overlayWindow.setFocusable(true)
-  }
+  overlayWindow.setIgnoreMouseEvents(false)
   try {
-    overlayWindow.setOpacity(clamp(s.overlay.opacity, 0.5, 1))
+    overlayWindow.setOpacity(clamp(s.overlay.opacity, OVERLAY_MIN_OPACITY, OVERLAY_MAX_OPACITY))
   } catch {
     /* opacity unsupported on some Linux WMs */
   }
@@ -333,18 +398,13 @@ function broadcastSettings(settings: Settings = getSettings()): void {
 
 function onToggleHotkey(): void {
   if (live.isDemo()) {
-    void live.stopDemo()
+    void stopDemoOverlay()
     return
   }
   const state = live.getState()
-  if (state.phase === 'inMatch') {
-    if (!hiddenByUser) {
-      hiddenByUser = true
-      forceShown = false
-    } else {
-      hiddenByUser = false
-      forceShown = false
-    }
+  if (state.phase === 'inMatch' || state.phase === 'searching') {
+    hiddenByUser = !hiddenByUser
+    forceShown = false
   } else if (forceShown) {
     forceShown = false
   } else {
@@ -354,26 +414,34 @@ function onToggleHotkey(): void {
   syncOverlay()
 }
 
-function setOverlayLocked(locked: boolean): void {
-  const s = getSettings()
-  if (s.overlay.locked === locked) return
-  updateSettings({ overlay: { locked } })
-  if (!locked) {
-    // Unlocking always brings the overlay on screen so it can be dragged.
-    if (live.getState().phase !== 'inMatch' && !live.isDemo()) forceShown = true
-    syncOverlay()
-    if (overlayWindow) {
-      overlayWindow.show()
-      overlayWindow.focus()
-    }
-  }
+// ------------------------------------------------------------------ demo mode
+
+/** Start the demo match and show the sample roster from the design (Calico, Mina, Yamato). */
+async function startDemoOverlay(): Promise<void> {
+  forceShown = false
+  hiddenByUser = false
+  if (demoPrevHeroes === null) demoPrevHeroes = getSettings().overlay.panel.selectedHeroes
+  const next = updateSettings({
+    overlay: { panel: { selectedHeroes: normalizeEnemySelection(DEMO_HEROES) } }
+  })
+  broadcastSettings(next)
+  await live.startDemo()
+  applyOverlayGeometry()
+  if (overlayWindow && !overlayWindow.isVisible()) overlayWindow.showInactive()
   applyOverlayInteraction()
-  broadcastSettings()
-  updateTray()
 }
 
-function onLockHotkey(): void {
-  setOverlayLocked(!getSettings().overlay.locked)
+async function stopDemoOverlay(): Promise<void> {
+  await live.stopDemo()
+  restoreDemoHeroes()
+}
+
+function restoreDemoHeroes(): void {
+  if (demoPrevHeroes === null) return
+  const prev = demoPrevHeroes
+  demoPrevHeroes = null
+  const next = updateSettings({ overlay: { panel: { selectedHeroes: prev } } })
+  broadcastSettings(next)
 }
 
 function registerHotkeys(): string[] {
@@ -390,30 +458,30 @@ function registerHotkeys(): string[] {
     }
   }
   bind(s.hotkeys.toggle, onToggleHotkey)
-  bind(s.hotkeys.lock, onLockHotkey)
   hotkeyErrors = [...errorsCache]
   return hotkeyErrors
 }
 
 let errorsCache: string[] = []
 
+let previousLivePhase: LiveState['phase'] = 'standby'
+
 function onLiveState(state: LiveState): void {
-  const prevMatch = currentMatchId
-  const nextMatch = state.match?.matchId ?? null
-  if (nextMatch !== null && nextMatch !== prevMatch) {
-    hiddenByUser = false
-    forceShown = false
+  if (state.phase !== previousLivePhase) {
+    if (state.phase === 'searching' || state.phase === 'inMatch') {
+      hiddenByUser = false
+      forceShown = false
+    } else {
+      hiddenByUser = false
+      if (state.phase === 'paused') forceShown = false
+    }
+    previousLivePhase = state.phase
   }
-  if (nextMatch === null && prevMatch !== null) {
-    forceShown = false
-    hiddenByUser = false
-  }
-  currentMatchId = nextMatch
+  // The demo may end from its own timer or from the toggle; restore picks here.
+  if (!state.demo) restoreDemoHeroes()
   sendToAll('live:state', state)
   syncOverlay()
 }
-
-let currentMatchId: number | null = null
 
 // ---------------------------------------------------------------------- IPC
 
@@ -452,16 +520,14 @@ function registerIpc(): void {
     const prev = getSettings()
     const next = updateSettings(patch ?? {})
     if (next.launchAtLogin !== prev.launchAtLogin) applyLoginItem(next)
-    if (
-      next.hotkeys.toggle !== prev.hotkeys.toggle ||
-      next.hotkeys.lock !== prev.hotkeys.lock
-    ) {
+    if (next.hotkeys.toggle !== prev.hotkeys.toggle) {
       registerHotkeys()
     }
     if (next.paused !== prev.paused || next.pollIntervalMs !== prev.pollIntervalMs || next.accountId !== prev.accountId) {
       void live.refreshNow('settings')
     }
     broadcastSettings(next)
+    applyOverlayGeometry()
     applyOverlayInteraction()
     syncOverlay()
     return { settings: next, hotkeyErrors }
@@ -497,35 +563,38 @@ function registerIpc(): void {
     onToggleHotkey()
     return overlayConfig()
   })
-  ipcMain.handle('overlay:setLocked', (_e, locked: boolean) => {
-    setOverlayLocked(Boolean(locked))
-    return overlayConfig()
-  })
   ipcMain.handle('overlay:test', async () => {
-    forceShown = false
-    hiddenByUser = false
-    await live.startDemo()
-    if (overlayWindow && !overlayWindow.isVisible()) overlayWindow.showInactive()
-    applyOverlayInteraction()
+    await startDemoOverlay()
     return { ok: true }
   })
   ipcMain.handle('overlay:stopDemo', async () => {
-    await live.stopDemo()
+    await stopDemoOverlay()
     return { ok: true }
   })
   ipcMain.handle('overlay:resetPosition', () => {
     if (!overlayWindow) return { ok: true }
-    updateSettings({ overlay: { bounds: null } })
-    const wa = screen.getPrimaryDisplay().workArea
-    overlayWindow.setBounds({
-      x: Math.round(wa.x + (wa.width - OVERLAY_W) / 2),
-      y: Math.round(wa.y + 72),
-      width: OVERLAY_W,
-      height: OVERLAY_H
-    })
+    updateSettings({ overlay: { position: null } })
+    const centered = overlayBounds()
+    overlayWindow.setBounds(centered)
+    broadcastSettings()
+    return { ok: true }
+  })
+  ipcMain.handle('overlay:setContentHeight', (_e, height: number) => {
+    const natural = clamp(Math.round(Number(height) || 0), 120, 1600)
+    if (Math.abs(natural - overlayNaturalHeight) < 0.5) return { ok: true }
+    overlayNaturalHeight = natural
+    applyOverlayGeometry()
     return { ok: true }
   })
   ipcMain.handle('overlay:getConfig', () => overlayConfig())
+
+  // ---- editable counter sheet ---------------------------------------------
+
+  ipcMain.handle('counters:getData', () => ok(getCounterData()))
+  ipcMain.handle('counters:reveal', () => {
+    if (counterDataPath()) shell.showItemInFolder(counterDataPath())
+    return { ok: true }
+  })
 
   ipcMain.handle('window:minimize', (e) => {
     BrowserWindow.fromWebContents(e.sender)?.minimize()
@@ -549,7 +618,7 @@ function registerIpc(): void {
   ipcMain.handle('window:hideOverlay', () => {
     hiddenByUser = true
     forceShown = false
-    if (live.isDemo()) void live.stopDemo()
+    if (live.isDemo()) void stopDemoOverlay()
     syncOverlay()
   })
   ipcMain.handle('shell:openExternal', (_e, url: string) => {
@@ -607,6 +676,7 @@ app.whenReady().then(() => {
   app.setAppUserModelId('com.deadlockatlas.desktop')
   initStore()
   initApiCache()
+  initCounterData((data) => sendToAll('counters:changed', data))
 
   live = new LiveService(getSettings)
   live.on('state', onLiveState)
@@ -632,6 +702,11 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   quitting = true
+  if (demoPrevHeroes !== null) {
+    updateSettings({ overlay: { panel: { selectedHeroes: demoPrevHeroes } } })
+    demoPrevHeroes = null
+  }
+  stopCounterData()
   if (live) live.stop()
   globalShortcut.unregisterAll()
 })

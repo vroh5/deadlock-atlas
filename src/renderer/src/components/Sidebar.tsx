@@ -7,8 +7,6 @@ import {
   Eye,
   EyeOff,
   LayoutDashboard,
-  Lock,
-  LockOpen,
   Newspaper,
   Package,
   Play,
@@ -47,7 +45,6 @@ export function Sidebar(): ReactNode {
   const toast = useToast()
   const summary = liveSummary(live)
 
-  const locked = settings.overlay.locked
   const visible = Boolean(overlayConfig?.forceShown) || live.phase === 'inMatch' || live.demo
 
   const toneDot =
@@ -214,8 +211,8 @@ export function Sidebar(): ReactNode {
           </div>
 
           <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            {locked ? <Lock className="size-3" aria-hidden /> : <LockOpen className="size-3 text-accent" aria-hidden />}
-            <span>{locked ? 'Overlay locked, clicks pass through' : 'Overlay unlocked, drag to move'}</span>
+            <Compass className="size-3 text-accent" aria-hidden />
+            <span>Drag the overlay header to move it</span>
           </div>
         </div>
 

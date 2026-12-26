@@ -184,3 +184,121 @@ export function activeMatchFromRoster(input: {
     }))
   }
 }
+
+// ------------------------------------------------------- match-state tracking
+
+/** A queue that never forms a lobby is dropped after this long (cancelled queues log nothing). */
+export const QUEUE_MAX_AGE_S = 30 * 60
+/** A lobby that never reaches GameInProgress (abandoned draft) is dropped after this long. */
+export const PREGAME_MAX_AGE_S = 15 * 60
+/** Safety net for a match whose end lines were lost to a crash. */
+export const MATCH_MAX_AGE_S = 4 * 60 * 60
+
+export interface LogMatchInfo {
+  matchId: number
+  lobbyCreatedSec: number | null
+  gameStartedSec: number | null
+}
+
+export interface LogMatchSnapshot {
+  searching: boolean
+  searchingSinceSec: number | null
+  match: LogMatchInfo | null
+}
+
+const LOBBY_LINE_RE = /Lobby (\d+) for Match (\d+) (created|destroyed)/
+const STATE_LINE_RE = /(?:OnGameStateChanged|ChangeGameState):\s*([A-Za-z]+)\s*\((\d+)\)/
+
+/** Parse the local `MM/DD HH:MM:SS` prefix of a Deadlock log line into Unix seconds. */
+export function parseLogStampSec(line: string, nowMs = Date.now()): number | null {
+  const m = /^(\d{1,2})\/(\d{1,2}) (\d{2}):(\d{2}):(\d{2})\b/.exec(line)
+  if (!m) return null
+  const month = Number(m[1]) - 1
+  const day = Number(m[2])
+  if (month < 0 || month > 11 || day < 1 || day > 31) return null
+  const nowYear = new Date(nowMs).getFullYear()
+  const make = (year: number): number =>
+    new Date(year, month, day, Number(m[3]), Number(m[4]), Number(m[5])).getTime()
+  let ms = make(nowYear)
+  // A line dated near New Year read just after midnight belongs to the previous year.
+  if (ms - nowMs > 24 * 60 * 60 * 1000) ms = make(nowYear - 1)
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null
+}
+
+/**
+ * Incremental parser for Deadlock's `-condebug` console.log.
+ * Only events anchored to a formed lobby count as a live match, so the menu's
+ * brief `GameInProgress` state changes after a match are ignored.
+ */
+export class MatchLogTracker {
+  private searchingStartedAt: number | null = null
+  private active: LogMatchInfo | null = null
+
+  reset(): void {
+    this.searchingStartedAt = null
+    this.active = null
+  }
+
+  applyLine(rawLine: string, nowMs = Date.now()): void {
+    const line = rawLine.trim()
+    if (!line) return
+
+    if (/Send msg 9010 \(k_EMsgClientToGCStartMatchmaking\)/.test(line)) {
+      this.searchingStartedAt = parseLogStampSec(line, nowMs) ?? Math.floor(nowMs / 1000)
+      return
+    }
+    if (/CancelMatchmaking|AbandonMatchmaking|k_EMsgClientToGCStopMatchmaking/i.test(line)) {
+      if (!this.active) this.searchingStartedAt = null
+      return
+    }
+
+    const lobby = LOBBY_LINE_RE.exec(line)
+    if (lobby) {
+      const stamp = parseLogStampSec(line, nowMs)
+      if (lobby[3] === 'created') {
+        const matchId = Number(lobby[2])
+        const keepStarted = this.active && this.active.matchId === matchId ? this.active.gameStartedSec : null
+        this.active = { matchId, lobbyCreatedSec: stamp, gameStartedSec: keepStarted }
+        this.searchingStartedAt = null
+      } else if (this.active && this.active.matchId === Number(lobby[2])) {
+        this.active = null
+      }
+      return
+    }
+
+    const state = STATE_LINE_RE.exec(line)
+    if (!state) return
+    const name = state[1]
+    const stamp = parseLogStampSec(line, nowMs)
+    if (name === 'GameInProgress') {
+      if (this.active && this.active.gameStartedSec === null) {
+        this.active.gameStartedSec = stamp
+      }
+      return
+    }
+    if (name === 'PostGame' || name === 'End') {
+      if (this.active) this.active = null
+    }
+  }
+
+  snapshot(nowMs = Date.now()): LogMatchSnapshot {
+    const nowSec = Math.floor(nowMs / 1000)
+    if (this.active) {
+      const started = this.active.gameStartedSec
+      const created = this.active.lobbyCreatedSec
+      const age = nowSec - (created ?? started ?? nowSec)
+      const tooOldPregame = started === null && created !== null && age > PREGAME_MAX_AGE_S
+      const tooOldMatch = started !== null && nowSec - started > MATCH_MAX_AGE_S
+      if (!tooOldPregame && !tooOldMatch) {
+        return { searching: false, searchingSinceSec: null, match: { ...this.active } }
+      }
+    }
+    if (this.searchingStartedAt !== null) {
+      const age = nowSec - this.searchingStartedAt
+      if (age >= -60 && age <= QUEUE_MAX_AGE_S) {
+        return { searching: true, searchingSinceSec: this.searchingStartedAt, match: null }
+      }
+    }
+    return { searching: false, searchingSinceSec: null, match: null }
+  }
+}

@@ -68,13 +68,16 @@ export function AtlasProvider({ children }: { children: ReactNode }): ReactNode 
   const [live, setLive] = useState<LiveState>(() => ({
     phase: 'standby',
     match: null,
+    matchClock: null,
     tracked: null,
     fetchedAt: null,
     polledAt: 0,
     error: null,
     demo: false,
     lastEndedAt: null,
-    gameLog: 'missing'
+    gameLog: 'missing',
+    counterAssets: {},
+    heroImages: {}
   }))
   const [hotkeyErrors, setHotkeyErrors] = useState<string[]>([])
   const [overlayConfig, setOverlayConfig] = useState<OverlayConfig | null>(null)

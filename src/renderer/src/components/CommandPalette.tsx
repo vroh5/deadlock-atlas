@@ -6,7 +6,6 @@ import {
   CornerDownLeft,
   Eye,
   LayoutDashboard,
-  Lock,
   Moon,
   Newspaper,
   Package,
@@ -200,16 +199,6 @@ export function CommandPalette(): ReactNode {
         }
       },
       {
-        id: 'action:lock',
-        group: 'Actions',
-        label: settings.overlay.locked ? 'Unlock overlay position' : 'Lock overlay (click-through)',
-        hint: settings.overlay.locked ? 'Lets you drag the overlay' : 'Clicks pass through to the game',
-        icon: <Lock className="size-4" />,
-        run: async () => {
-          await invoke('overlay:setLocked', !settings.overlay.locked)
-        }
-      },
-      {
         id: 'action:pause',
         group: 'Actions',
         label: settings.paused ? 'Resume live tracking' : 'Pause live tracking',
@@ -251,7 +240,7 @@ export function CommandPalette(): ReactNode {
       return list.filter((i) => i.group === 'Pages' || ['action:toggle-overlay', 'action:test-overlay', 'action:theme'].includes(i.id))
     }
     return list
-  }, [query, heroes, hits, settings.overlay.locked, settings.paused, settings.theme, live.demo, updateSettings, refreshLive, toast])
+  }, [query, heroes, hits, settings.paused, settings.theme, live.demo, updateSettings, refreshLive, toast])
 
   useEffect(() => {
     setActive((a) => Math.min(Math.max(0, a), Math.max(0, items.length - 1)))

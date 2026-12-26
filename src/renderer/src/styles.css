@@ -47,6 +47,12 @@
   --mac-close: #ff5f57;
   --mac-min: #febc2e;
   --mac-max: #28c840;
+  --popup-bg: rgba(15, 13, 10, 0.8);
+  --popup-fg: #f2ede3;
+  --popup-muted: #a79e8f;
+  --popup-border: rgba(255, 255, 255, 0.11);
+  --popup-line: rgba(255, 255, 255, 0.07);
+  --popup-accent: #f0a93b;
   --fs-label: 11.5px;
 }
 
@@ -273,14 +279,6 @@ select.atlas-select {
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
   background-repeat: no-repeat;
   background-position: right 10px center;
-}
-
-/* overlay window transparency */
-html.overlay-mode,
-html.overlay-mode body,
-html.overlay-mode #root {
-  background: transparent !important;
-  overflow: clip;
 }
 
 .tabular {

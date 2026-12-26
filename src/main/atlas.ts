@@ -4,6 +4,7 @@ import type {
   ActiveMatch,
   BuildItemView,
   BuildView,
+  CounterItemAssetMap,
   CounterItemView,
   HeroCounterItemsView,
   HeroDetailView,
@@ -30,6 +31,7 @@ import type {
 import { parseSteamInput, steam64ToAccountId } from '@shared/steam'
 import { tierFromWinRate } from '@shared/tiers'
 import { decodeRank } from '@shared/ranks'
+import { COUNTER_HEROES, collectHeroCounterItemNames } from '@shared/counterItems'
 import {
   filterShopItems,
   heroThreats,
@@ -244,6 +246,77 @@ async function loadItems(): Promise<ItemCatalog> {
   }
   upgrades.sort((a, b) => a.tier - b.tier || a.cost - b.cost || a.name.localeCompare(b.name))
   return { upgrades, byId }
+}
+
+// ------------------------------------------------- counter-item assets (popup)
+
+let counterItemAssetsPromise: Promise<CounterItemAssetMap> | null = null
+
+/**
+ * Soul costs and shop icons for the items named in counter-items.json, taken
+ * from the cached deadlock-api.com `/v1/assets/items` response (24h disk cache).
+ */
+export function getCounterItemAssets(): Promise<CounterItemAssetMap> {
+  if (!counterItemAssetsPromise) {
+    counterItemAssetsPromise = loadCounterItemAssets().catch((err) => {
+      counterItemAssetsPromise = null
+      throw err
+    })
+  }
+  return counterItemAssetsPromise
+}
+
+async function loadCounterItemAssets(): Promise<CounterItemAssetMap> {
+  const raw = await apiGet<RawItem[]>(
+    '/v1/assets/items',
+    { language: 'english' },
+    { ttlMs: 24 * HOUR * 1000, disk: true }
+  )
+  const byName = new Map<string, RawItem>()
+  for (const r of raw) {
+    if (!r || r.type !== 'upgrade' || typeof r.name !== 'string' || r.disabled) continue
+    const key = r.name.toLowerCase()
+    if (!byName.has(key)) byName.set(key, r)
+  }
+  const map: CounterItemAssetMap = {}
+  for (const name of collectHeroCounterItemNames()) {
+    const r = byName.get(name.toLowerCase())
+    const cost = toNum(r?.cost, 0)
+    if (!r || cost <= 0) continue
+    map[name] = {
+      id: toNum(r.id, 0),
+      name: r.name ?? name,
+      cost,
+      // Prefer the shop image, which is square and reads well at icon size.
+      image: r.shop_image_webp || r.shop_image || r.image_webp || r.image || ''
+    }
+  }
+  return map
+}
+
+let counterHeroImagesPromise: Promise<Record<string, string>> | null = null
+
+/** Hero portraits keyed by lowercased counter-items.json hero name. */
+export function getCounterHeroImages(): Promise<Record<string, string>> {
+  if (!counterHeroImagesPromise) {
+    counterHeroImagesPromise = loadCounterHeroImages().catch((err) => {
+      counterHeroImagesPromise = null
+      throw err
+    })
+  }
+  return counterHeroImagesPromise
+}
+
+async function loadCounterHeroImages(): Promise<Record<string, string>> {
+  const heroes = await getHeroes()
+  const byName = new Map(heroes.map((h) => [h.name.trim().toLowerCase(), h] as const))
+  const out: Record<string, string> = {}
+  for (const name of COUNTER_HEROES) {
+    const hero = byName.get(name.trim().toLowerCase())
+    const image = hero?.image || hero?.card || ''
+    if (image) out[name.toLowerCase()] = image
+  }
+  return out
 }
 
 // ------------------------------------------------------------------ hero stats

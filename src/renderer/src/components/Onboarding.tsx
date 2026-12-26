@@ -418,15 +418,16 @@ export function Onboarding({ open, onClose }: { open: boolean; onClose: () => vo
                         Your in-game copilot
                       </h3>
                       <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-                        While you&apos;re in a match, the overlay appears automatically on top of the game. It shows:
+                        The counter overlay sits on top of Deadlock. Pick enemy heroes to see the best counter items for the
+                        team and for each enemy:
                       </p>
 
                       <div className="mt-4 grid grid-cols-2 gap-2">
                         {[
-                          { icon: <Swords className="size-4" />, t: 'Enemy hero scan', s: 'All six enemies from the live match' },
-                          { icon: <Sparkles className="size-4" />, t: 'Counter items', s: 'Two picks for your hero vs each enemy' },
-                          { icon: <TrendingUp className="size-4" />, t: 'Threat order', s: 'Enemies ranked by win rate vs your hero' },
-                          { icon: <Eye className="size-4" />, t: 'Click-through', s: 'Locked by default, never steals a shot' }
+                          { icon: <Swords className="size-4" />, t: 'Enemy hero picks', s: 'Add up to six enemies with the + slot' },
+                          { icon: <Sparkles className="size-4" />, t: 'Team counter grid', s: 'Top six items vs the whole enemy team' },
+                          { icon: <TrendingUp className="size-4" />, t: 'Per-enemy order', s: 'Up to five counter items in priority order' },
+                          { icon: <Eye className="size-4" />, t: 'Drag & scale', s: 'Move by the header, scale 50–100% in Settings' }
                         ].map((x) => (
                           <div key={x.t} className="rounded-xl border border-foreground/[0.07] bg-foreground/[0.025] p-3">
                             <p className="flex items-center gap-2 text-xs font-semibold text-foreground">
@@ -448,12 +449,8 @@ export function Onboarding({ open, onClose }: { open: boolean; onClose: () => vo
                           <span className="font-medium text-foreground">Show / hide the overlay</span>
                         </div>
                         <div className="flex items-center justify-between gap-3 text-xs">
-                          <span className="flex items-center gap-2 text-muted-foreground">
-                            <Kbd>Ctrl</Kbd>
-                            <Kbd>Shift</Kbd>
-                            <Kbd>L</Kbd>
-                          </span>
-                          <span className="font-medium text-foreground">Drag to move, lock to click through</span>
+                          <span className="flex items-center gap-2 text-muted-foreground">Overlay header</span>
+                          <span className="font-medium text-foreground">Drag to move, collapse from the arrow</span>
                         </div>
                         <div className="hairline my-1" />
                         <button
@@ -462,10 +459,10 @@ export function Onboarding({ open, onClose }: { open: boolean; onClose: () => vo
                           className="flex w-full items-center justify-between gap-3 text-left"
                         >
                           <span>
-                            <span className="block text-xs font-medium whitespace-nowrap text-foreground">Enable the live overlay</span>
+                            <span className="block text-xs font-medium whitespace-nowrap text-foreground">Enable the counter overlay</span>
                             <span className="block text-[11px] text-muted-foreground">You can change this any time in Settings.</span>
                           </span>
-                          <Switch checked={overlayEnabled} onChange={setOverlayEnabled} label="Enable live overlay" />
+                          <Switch checked={overlayEnabled} onChange={setOverlayEnabled} label="Enable counter overlay" />
                         </button>
                       </div>
 

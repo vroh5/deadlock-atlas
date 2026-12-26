@@ -1,12 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   BellRing,
   Check,
   ExternalLink,
   Eye,
+  FileJson,
   Keyboard,
-  Lock,
-  LockOpen,
   Monitor,
   Moon,
   Move,
@@ -23,21 +22,40 @@ import {
   UserRound
 } from 'lucide-react'
 import { clamp, initials } from '@shared/format'
-import { invoke, openExternal } from '@/lib/bridge'
-import { requestDemoOverlay, resetOverlayPosition, stopDemoOverlay, toggleOverlay } from '@/lib/data'
+import {
+  COUNTER_ITEMS,
+  MAX_ENEMY_PICKS,
+  normalizeCounterData,
+  normalizeEnemySelection,
+  searchCounterHeroes,
+  type CounterItemsData
+} from '@shared/counterItems'
+import {
+  OVERLAY_MAX_OPACITY,
+  OVERLAY_MIN_OPACITY,
+  OVERLAY_SCALE_MAX,
+  OVERLAY_SCALE_MIN,
+  type ApiResult
+} from '@shared/types'
+import { invoke, on, openExternal } from '@/lib/bridge'
+import {
+  requestDemoOverlay,
+  resetOverlayPosition,
+  stopDemoOverlay,
+  toggleOverlay
+} from '@/lib/data'
 import { navigate } from '@/lib/router'
 import { useAtlas } from '@/state/AtlasContext'
 import { cn, errorMessage } from '@/lib/utils'
-import { Badge, Kbd } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Switch } from '@/components/ui/Switch'
 import { LogoMark } from '@/components/Logo'
 import { useToast } from '@/components/ui/Toast'
 
 const HOTKEY_PRESETS = [
-  { label: 'Ctrl+Shift+O / Ctrl+Shift+L', toggle: 'CommandOrControl+Shift+O', lock: 'CommandOrControl+Shift+L' },
-  { label: 'Alt+O / Alt+L', toggle: 'Alt+O', lock: 'Alt+L' },
-  { label: 'Ctrl+F9 / Ctrl+F10', toggle: 'CommandOrControl+F9', lock: 'CommandOrControl+F10' }
+  { label: 'Ctrl+Shift+O', toggle: 'CommandOrControl+Shift+O' },
+  { label: 'Alt+O', toggle: 'Alt+O' },
+  { label: 'Ctrl+F9', toggle: 'CommandOrControl+F9' }
 ]
 
 const KEY_RE = /^(F([1-9]|1[0-9]|2[0-4])|[A-Za-z0-9]|Space|Tab|Delete|Insert|Home|End|PageUp|PageDown|Up|Down|Left|Right|PrintScreen)$/
@@ -64,38 +82,73 @@ export function SettingsPage(): ReactNode {
   const toast = useToast()
 
   const [toggleKey, setToggleKey] = useState(settings.hotkeys.toggle)
-  const [lockKey, setLockKey] = useState(settings.hotkeys.lock)
   const [savingKeys, setSavingKeys] = useState(false)
   const [opacity, setOpacity] = useState(settings.overlay.opacity)
+  const [scale, setScale] = useState(settings.overlay.scale)
   const [busyAction, setBusyAction] = useState<string | null>(null)
+  const [heroQuery, setHeroQuery] = useState('')
+  const manualHeroes = settings.overlay.panel.selectedHeroes
+  const manualFull = manualHeroes.length >= MAX_ENEMY_PICKS
+  const [counterData, setCounterData] = useState<CounterItemsData>(COUNTER_ITEMS)
+  const heroMatches = useMemo(() => searchCounterHeroes(heroQuery, counterData), [heroQuery, counterData])
+  const toggleManualHero = (hero: string): void => {
+    const selectedHeroes = manualHeroes.includes(hero)
+      ? manualHeroes.filter((h) => h !== hero)
+      : normalizeEnemySelection([...manualHeroes, hero], counterData)
+    void updateSettings({ overlay: { panel: { selectedHeroes } } })
+  }
+
+  // Keep the picks here in sync with the editable counter-items.json file.
+  useEffect(() => {
+    let cancelled = false
+    invoke<ApiResult<CounterItemsData>>('counters:getData')
+      .then((res) => {
+        if (!cancelled && res?.ok && res.data) setCounterData(normalizeCounterData(res.data, COUNTER_ITEMS))
+      })
+      .catch(() => undefined)
+    const off = on<CounterItemsData>('counters:changed', (next) => {
+      if (next) setCounterData(normalizeCounterData(next, COUNTER_ITEMS))
+    })
+    return () => {
+      cancelled = true
+      off()
+    }
+  }, [])
 
   useEffect(() => {
     setToggleKey(settings.hotkeys.toggle)
-    setLockKey(settings.hotkeys.lock)
-  }, [settings.hotkeys.toggle, settings.hotkeys.lock])
+  }, [settings.hotkeys.toggle])
 
   useEffect(() => {
     setOpacity(settings.overlay.opacity)
   }, [settings.overlay.opacity])
 
+  useEffect(() => {
+    setScale(settings.overlay.scale)
+  }, [settings.overlay.scale])
+
   const toggleError = validateAccel(toggleKey)
-  const lockError = validateAccel(lockKey)
-  const keysDirty = toggleKey !== settings.hotkeys.toggle || lockKey !== settings.hotkeys.lock
-  const keysConflict = toggleKey.trim().toLowerCase() === lockKey.trim().toLowerCase() && toggleKey.trim() !== ''
+  const keysDirty = toggleKey !== settings.hotkeys.toggle
 
   const commitOpacity = (value: number): void => {
-    const next = clamp(value, 0.5, 1)
+    const next = clamp(value, OVERLAY_MIN_OPACITY, OVERLAY_MAX_OPACITY)
     if (Math.abs(next - settings.overlay.opacity) < 0.001) return
     void updateSettings({ overlay: { opacity: next } })
   }
 
+  const commitScale = (value: number): void => {
+    const next = Math.round(clamp(value, OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX) * 100) / 100
+    if (Math.abs(next - settings.overlay.scale) < 0.001) return
+    void updateSettings({ overlay: { scale: next } })
+  }
+
   const saveHotkeys = async (): Promise<void> => {
-    if (toggleError || lockError || keysConflict) {
-      toast.error('Check your shortcuts', keysConflict ? 'Toggle and lock cannot share the same shortcut.' : (toggleError ?? lockError ?? undefined))
+    if (toggleError) {
+      toast.error('Check your shortcut', toggleError)
       return
     }
     setSavingKeys(true)
-    const res = await updateSettings({ hotkeys: { toggle: toggleKey.trim(), lock: lockKey.trim() } })
+    const res = await updateSettings({ hotkeys: { toggle: toggleKey.trim() } })
     setSavingKeys(false)
     if (!res) {
       toast.error('Could not save shortcuts')
@@ -104,13 +157,12 @@ export function SettingsPage(): ReactNode {
     if (res.hotkeyErrors.length > 0) {
       toast.error('Some shortcuts could not be registered', `${res.hotkeyErrors.join(', ')} is probably in use by another app. Try a different combo.`)
     } else {
-      toast.success('Shortcuts updated', `Toggle: ${prettyHotkey(toggleKey)}, lock: ${prettyHotkey(lockKey)}`)
+      toast.success('Shortcut updated', `Show / hide overlay: ${prettyHotkey(toggleKey)}`)
     }
   }
 
-  const applyPreset = (toggle: string, lock: string): void => {
+  const applyPreset = (toggle: string): void => {
     setToggleKey(toggle)
-    setLockKey(lock)
   }
 
   const toggleOverlayVisible = async (): Promise<void> => {
@@ -139,7 +191,6 @@ export function SettingsPage(): ReactNode {
     }
   }
 
-  const locked = settings.overlay.locked
   const tracked = Boolean(settings.accountId)
 
   return (
@@ -230,13 +281,6 @@ export function SettingsPage(): ReactNode {
               error={keysDirty ? toggleError : null}
               placeholder="CommandOrControl+Shift+O"
             />
-            <HotkeyField
-              label="Unlock / lock overlay position"
-              value={lockKey}
-              onChange={setLockKey}
-              error={keysDirty ? (keysConflict ? 'Already used by the toggle shortcut' : lockError) : null}
-              placeholder="CommandOrControl+Shift+L"
-            />
           </div>
 
           {hotkeyErrors.length > 0 && !keysDirty && (
@@ -251,7 +295,7 @@ export function SettingsPage(): ReactNode {
               variant="primary"
               size="sm"
               loading={savingKeys}
-              disabled={!keysDirty || Boolean(toggleError) || Boolean(lockError) || keysConflict}
+              disabled={!keysDirty || Boolean(toggleError)}
               icon={<Check className="size-3.5" />}
               onClick={() => void saveHotkeys()}
             >
@@ -264,7 +308,6 @@ export function SettingsPage(): ReactNode {
                 icon={<RotateCcw className="size-3.5" />}
                 onClick={() => {
                   setToggleKey(settings.hotkeys.toggle)
-                  setLockKey(settings.hotkeys.lock)
                 }}
               >
                 Discard
@@ -278,10 +321,10 @@ export function SettingsPage(): ReactNode {
               {HOTKEY_PRESETS.map((p) => (
                 <button
                   key={p.label}
-                  onClick={() => applyPreset(p.toggle, p.lock)}
+                  onClick={() => applyPreset(p.toggle)}
                   className={cn(
                     'rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors',
-                    toggleKey === p.toggle && lockKey === p.lock
+                    toggleKey === p.toggle
                       ? 'border-primary/30 bg-primary/12 text-primary'
                       : 'border-foreground/10 text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground'
                   )}
@@ -300,15 +343,15 @@ export function SettingsPage(): ReactNode {
         {/* ------------------------------------------------- live overlay */}
         <SettingsCard
           icon={<Sparkles className="size-4" />}
-          title="Live overlay"
-          description="The counter sheet that sits above Deadlock while you're in a match."
+          title="Counter overlay"
+          description="The Atlas counter panel: pick enemy heroes, see the best items for the team and the picks for each enemy. Drag it by its header."
           className="lg:col-span-2"
         >
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-3">
               <ToggleRow
-                title="Enable live overlay"
-                description="Auto-shows the counter sheet when a tracked match is detected and hides it when the match ends."
+                title="Enable automatic overlay"
+                description="Shows the counter panel while a match is active and hides it when the match ends."
                 checked={settings.overlay.enabled}
                 onChange={(v) => void updateSettings({ overlay: { enabled: v } })}
               />
@@ -320,37 +363,19 @@ export function SettingsPage(): ReactNode {
               />
 
               <div className="rounded-2xl border border-foreground/[0.07] bg-foreground/[0.02] p-3.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[13px] font-medium text-foreground">Position lock</p>
-                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
-                      {locked
-                        ? 'Locked: clicks pass straight through the overlay to your game.'
-                        : 'Unlocked: drag the overlay by its top bar. Clicks on it stay on it.'}
-                    </p>
-                  </div>
-                  <Switch
-                    checked={!locked}
-                    onChange={(unlocked) => void updateSettings({ overlay: { locked: !unlocked } })}
-                    label="Unlock overlay to drag"
-                  />
-                </div>
+                <p className="text-[13px] font-medium text-foreground">Move & reset</p>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                  Drag the overlay by its header. The position is saved between sessions. The panel opens without taking focus
+                  from your game.
+                </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Badge tone={locked ? 'neutral' : 'gold'}>
-                    {locked ? <Lock className="size-3" /> : <LockOpen className="size-3" />}
-                    {locked ? 'Locked' : 'Unlocked'}
-                  </Badge>
                   <Button
                     variant="secondary"
                     size="sm"
-                    icon={<Move className="size-3.5" />}
-                    onClick={async () => {
-                      if (locked) await updateSettings({ overlay: { locked: false } })
-                      await toggleOverlay()
-                      toast.info('Overlay ready to move', 'Drag its top bar to a comfortable spot, then lock it again with Ctrl+Shift+L or the switch above.')
-                    }}
+                    icon={<Eye className="size-3.5" />}
+                    onClick={() => void toggleOverlayVisible()}
                   >
-                    Show & move overlay
+                    Show / hide overlay
                   </Button>
                   <Button
                     variant="ghost"
@@ -364,14 +389,44 @@ export function SettingsPage(): ReactNode {
                     Reset position
                   </Button>
                 </div>
-                <p className="mt-2.5 text-[11px] leading-relaxed text-muted-foreground">
-                  Tip: drag while it is unlocked, then lock it again, or press{' '}
-                  <Kbd>{prettyHotkey(settings.hotkeys.lock)}</Kbd> to toggle the lock from inside the game.
-                </p>
               </div>
             </div>
 
             <div className="space-y-3">
+              <div className="rounded-2xl border border-foreground/[0.07] bg-foreground/[0.02] p-3.5">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="scale-range" className="text-[13px] font-medium text-foreground">
+                    Overlay scale
+                  </label>
+                  <span className="font-mono text-xs font-semibold text-primary">{Math.round(scale * 100)}%</span>
+                </div>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                  The panel is 640 px wide at 100%. Shrink it from 50% to 100%; the window fits the panel as it grows or
+                  shrinks with your picks.
+                </p>
+                <input
+                  id="scale-range"
+                  type="range"
+                  min={OVERLAY_SCALE_MIN}
+                  max={OVERLAY_SCALE_MAX}
+                  step={0.05}
+                  value={scale}
+                  onChange={(e) => setScale(Number(e.target.value))}
+                  onPointerUp={() => commitScale(scale)}
+                  onKeyUp={() => commitScale(scale)}
+                  onBlur={() => commitScale(scale)}
+                  className="atlas-range mt-3 w-full"
+                  style={{
+                    ['--fill' as string]: `${((scale - OVERLAY_SCALE_MIN) / (OVERLAY_SCALE_MAX - OVERLAY_SCALE_MIN)) * 100}%`
+                  }}
+                  aria-label="Overlay scale"
+                />
+                <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground/80">
+                  <span>50% compact</span>
+                  <span>100% full</span>
+                </div>
+              </div>
+
               <div className="rounded-2xl border border-foreground/[0.07] bg-foreground/[0.02] p-3.5">
                 <div className="flex items-center justify-between">
                   <label htmlFor="opacity-range" className="text-[13px] font-medium text-foreground">
@@ -385,8 +440,8 @@ export function SettingsPage(): ReactNode {
                 <input
                   id="opacity-range"
                   type="range"
-                  min={0.5}
-                  max={1}
+                  min={OVERLAY_MIN_OPACITY}
+                  max={OVERLAY_MAX_OPACITY}
                   step={0.05}
                   value={opacity}
                   onChange={(e) => setOpacity(Number(e.target.value))}
@@ -394,11 +449,13 @@ export function SettingsPage(): ReactNode {
                   onKeyUp={() => commitOpacity(opacity)}
                   onBlur={() => commitOpacity(opacity)}
                   className="atlas-range mt-3 w-full"
-                  style={{ ['--fill' as string]: `${((opacity - 0.5) / 0.5) * 100}%` }}
+                  style={{
+                    ['--fill' as string]: `${((opacity - OVERLAY_MIN_OPACITY) / (OVERLAY_MAX_OPACITY - OVERLAY_MIN_OPACITY)) * 100}%`
+                  }}
                   aria-label="Overlay opacity"
                 />
                 <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground/80">
-                  <span>50% subtle</span>
+                  <span>20% subtle</span>
                   <span>100% solid</span>
                 </div>
               </div>
@@ -455,12 +512,88 @@ export function SettingsPage(): ReactNode {
                 </div>
               </div>
 
+              <div className="rounded-2xl border border-foreground/[0.07] bg-foreground/[0.02] p-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[13px] font-medium text-foreground">Enemy picks (same as the overlay)</p>
+                    <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                      Pick up to {MAX_ENEMY_PICKS} enemies here or in the overlay header. Both stay in sync, and the overlay
+                      never guesses a hero.
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                    {manualHeroes.length}/{MAX_ENEMY_PICKS}
+                  </span>
+                </div>
+                <input
+                  type="search"
+                  value={heroQuery}
+                  onChange={(e) => setHeroQuery(e.target.value)}
+                  placeholder="Search heroes"
+                  aria-label="Search fallback heroes"
+                  spellCheck={false}
+                  className="mt-2.5 h-8 w-full rounded-lg border border-foreground/10 bg-foreground/[0.03] px-2.5 text-[12px] text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-primary/50"
+                />
+                <div className="scroll-slim mt-2 grid max-h-[104px] grid-cols-3 gap-1 overflow-y-auto pr-1">
+                  {heroMatches.map((hero) => {
+                    const selected = manualHeroes.includes(hero)
+                    return (
+                      <button
+                        key={hero}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={!selected && manualFull}
+                        onClick={() => toggleManualHero(hero)}
+                        className={cn(
+                          'truncate rounded-md border px-1.5 py-1 text-left text-[11px] leading-tight font-medium',
+                          selected
+                            ? 'border-primary/60 bg-primary/15 text-primary'
+                            : 'border-foreground/10 text-foreground hover:border-foreground/25 hover:bg-foreground/[0.05]',
+                          !selected && manualFull && 'cursor-not-allowed opacity-35'
+                        )}
+                      >
+                        {hero}
+                      </button>
+                    )
+                  })}
+                  {heroMatches.length === 0 && (
+                    <p className="col-span-3 px-1 py-1.5 text-[11px] text-muted-foreground">No heroes match “{heroQuery}”.</p>
+                  )}
+                </div>
+                {manualHeroes.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="mt-2"
+                    onClick={() => void updateSettings({ overlay: { panel: { selectedHeroes: [] } } })}
+                  >
+                    Clear picks
+                  </Button>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-foreground/[0.07] bg-foreground/[0.02] p-3.5">
+                <p className="text-[13px] font-medium text-foreground">Counter data file</p>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                  Heroes, counter items and one-line reasons come from a local JSON file you can edit. The overlay reloads
+                  it when you save.
+                </p>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="mt-3"
+                  icon={<FileJson className="size-3.5" />}
+                  onClick={() => void invoke('counters:reveal')}
+                >
+                  Open counter-items.json
+                </Button>
+              </div>
+
               <div className="flex items-start gap-3 rounded-2xl border border-accent/20 bg-accent/[0.05] p-3.5">
                 <Monitor className="mt-0.5 size-4 shrink-0 text-accent" />
                 <p className="text-[11.5px] leading-relaxed text-muted-foreground">
                   <span className="font-medium text-foreground">Use Borderless Windowed.</span> Deadlock in exclusive
-                  fullscreen hides every overlay. Keep the HUD locked in-game so mouse clicks go straight through to your
-                  hero.
+                  fullscreen hides every overlay. Drag the panel by its header to move it away from your view.
                 </p>
               </div>
             </div>
@@ -533,9 +666,9 @@ export function SettingsPage(): ReactNode {
         <SettingsCard icon={<BellRing className="size-4" />} title="Quick guide & tour" description="A refresher on how the live overlay fits into your match.">
           <ul className="space-y-2.5">
             {[
-              { k: 'Auto-show', v: 'When your match starts, the HUD slides in on top of Deadlock. It hides when the match ends.' },
-              { k: 'Click-through', v: 'While locked, the overlay ignores the mouse completely. Unlock to drag it, then lock it again.' },
-              { k: 'Demo mode', v: '“Test overlay” runs a mock 6v6 match for 90 seconds so you can check placement and readability.' },
+              { k: 'Auto-show', v: 'The counter panel appears while a match is active and hides when the match ends. Ctrl+Shift+O shows or hides it at any time.' },
+              { k: 'Move & scale', v: 'Drag the panel by its header. Change the scale (50–100%) and opacity in Settings; the position is saved.' },
+              { k: 'Demo mode', v: '“Test overlay” fills the sample roster (Calico, Mina, Yamato) for 90 seconds so you can check the layout.' },
               { k: 'Game log', v: 'Add -condebug to the Deadlock launch options in Steam. Atlas reads the match from Deadlock\'s console.log. For enemy heroes, turn on the Live Scoreboard Bridge in Mod Manager (Stats, Live). No game memory is touched.' }
             ].map((r) => (
               <li key={r.k} className="flex items-start gap-2.5 text-[12px] leading-relaxed">
