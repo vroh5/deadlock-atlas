@@ -1,18 +1,25 @@
 import type { ReactNode } from 'react'
 import { ArrowLeft, FlaskConical, ListOrdered, PackageOpen, ShieldAlert, Swords } from 'lucide-react'
 import {
+  COUNTER_ITEMS,
+  getMatchupBreakdown,
+  itemIconSrc,
+  type CounterItemsData
+} from '@shared/counterItems'
+import {
   MODE_LABELS,
   type AbilityOrderView,
   type BuildView,
-  type CounterStage,
+  type CounterItemAssetMap,
   type HeroCounterItemsView,
   type HeroDetailView,
   type ItemPerfView,
   type MatchupView
 } from '@shared/types'
+import { MatchupBreakdownPanel } from '@/components/counters/MatchupBreakdownPanel'
 import { SLOT_COLORS } from '@shared/tiers'
 import { compactNumber, formatMinutes } from '@shared/format'
-import { getHeroCounters, getHeroDetail } from '@/lib/data'
+import { getCounterSheet, getHeroCounters, getHeroDetail } from '@/lib/data'
 import { useAsync } from '@/lib/hooks'
 import { useAtlas } from '@/state/AtlasContext'
 import { navigate } from '@/lib/router'
@@ -38,6 +45,7 @@ export function HeroDetailPage({ heroId }: { heroId: number }): ReactNode {
   const { mode, setMode } = useAtlas()
   const detail = useAsync(() => getHeroDetail(heroId, mode), [heroId, mode], { keepPrevious: true })
   const counterItems = useAsync(() => getHeroCounters(), [])
+  const counterSheet = useAsync(() => getCounterSheet(), [])
   const data = detail.data
 
   const backRow = (
@@ -99,17 +107,23 @@ export function HeroDetailPage({ heroId }: { heroId: number }): ReactNode {
   return (
     <FieldPage>
       {backRow}
-      <HeroDetailContent data={data} counterItems={counterItems.data?.[heroId] ?? null} />
+      <HeroDetailContent
+        data={data}
+        counterItems={counterItems.data?.[heroId] ?? null}
+        counterSheet={counterSheet.data ?? COUNTER_ITEMS}
+      />
     </FieldPage>
   )
 }
 
 function HeroDetailContent({
   data,
-  counterItems
+  counterItems,
+  counterSheet
 }: {
   data: HeroDetailView
   counterItems: HeroCounterItemsView | null
+  counterSheet: CounterItemsData
 }): ReactNode {
   const { hero, stats } = data
   const hue = hueOf(hero.id)
@@ -206,7 +220,11 @@ function HeroDetailContent({
       </section>
 
       {/* ---------------------------------------------------- counter items */}
-      {counterItems && <CounterItemsSection heroName={hero.name} data={counterItems} />}
+      <CounterItemsSection
+        heroName={hero.name}
+        data={counterItems}
+        sheet={counterSheet}
+      />
 
       {/* ----------------------------------------------------------- builds */}
       <section className="mt-8" aria-labelledby="hd-builds-head">
@@ -281,65 +299,43 @@ function HeroDetailContent({
 
 /* ------------------------------------------------------------------ pieces */
 
-const COUNTER_STAGES: Array<{ key: CounterStage; label: string; cost: string }> = [
-  { key: 'early', label: 'Early', cost: '800–1,600 souls' },
-  { key: 'mid', label: 'Mid', cost: '3,200 souls' },
-  { key: 'late', label: 'Late', cost: '6,400 souls' }
-]
+export function CounterItemsSection({
+  heroName,
+  data,
+  sheet = COUNTER_ITEMS
+}: {
+  heroName: string
+  data: HeroCounterItemsView | null
+  sheet?: CounterItemsData
+}): ReactNode {
+  const breakdown = getMatchupBreakdown(heroName, sheet)
+  if (!breakdown) return null
 
-function CounterItemsSection({ heroName, data }: { heroName: string; data: HeroCounterItemsView }): ReactNode {
+  const counterAssets: CounterItemAssetMap = {}
+  if (data) {
+    for (const stageRows of Object.values(data.rows)) {
+      for (const item of stageRows) {
+        counterAssets[item.name] = {
+          id: item.itemId,
+          name: item.name,
+          cost: 0,
+          image: item.image
+        }
+      }
+    }
+  }
+
   return (
-    <section className="mt-8" aria-labelledby="hd-counters-head">
-      <div className="mb-3.5">
-        <h2 id="hd-counters-head" className="f-display text-[20px] font-bold tracking-tight text-[var(--f-ink)]">
-          Counter items against {heroName}
-        </h2>
-        <p className="mt-1 text-[12px] text-[var(--f-dim)]">
-          Normal shop items that answer this hero&apos;s main threats. Event and seasonal items are not included.
-        </p>
-      </div>
-      {data.weakPoints.length > 0 && (
-        <div className="mb-3.5 flex flex-wrap items-center gap-1.5">
-          <span className="f-kicker mr-1">Weak points</span>
-          {data.weakPoints.map((w) => (
-            <FieldTag key={w} tone="loss">
-              {w}
-            </FieldTag>
-          ))}
-        </div>
-      )}
-      <div className="grid gap-3 md:grid-cols-3">
-        {COUNTER_STAGES.map((stage) => (
-          <div key={stage.key} className="f-panel p-4">
-            <div className="flex items-baseline justify-between gap-2 border-b border-[var(--f-line)] pb-2.5">
-              <h3 className="f-display text-[14px] font-semibold text-[var(--f-ink)]">{stage.label}</h3>
-              <span className="f-num text-[10.5px] text-[var(--f-mute)]">{stage.cost}</span>
-            </div>
-            {data.rows[stage.key].length === 0 ? (
-              <p className="mt-3 rounded-lg border border-dashed border-[var(--f-line)] px-3 py-4 text-center text-[11.5px] text-[var(--f-mute)]">
-                No counter item for this stage yet.
-              </p>
-            ) : (
-              <ul className="mt-2 divide-y divide-[var(--f-line)]">
-                {data.rows[stage.key].map((it) => (
-                  <li key={it.itemId} className="flex items-center gap-2.5 py-2">
-                    <ItemImage
-                      src={it.image}
-                      name={`${it.name}: ${it.reason}`}
-                      className="size-9 rounded-lg border border-[var(--f-line)] bg-[var(--f-ground)] p-0.5"
-                    />
-                    <div className="min-w-0">
-                      <p className="f-display truncate text-[12px] font-semibold text-[var(--f-ink)]">{it.name}</p>
-                      <p className="f-num mt-0.5 truncate text-[11px] text-[var(--f-mute)]">{it.reason}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        ))}
-      </div>
-    </section>
+    <div className="mt-8" aria-labelledby="hd-counters-head">
+      <MatchupBreakdownPanel
+        matchup={breakdown}
+        sheet={sheet}
+        itemThumb={(name) => counterAssets[name]?.image || itemIconSrc(name)}
+        counterAssets={counterAssets}
+        weakPoints={data?.weakPoints ?? []}
+        title={`Counter items against ${heroName}`}
+      />
+    </div>
   )
 }
 

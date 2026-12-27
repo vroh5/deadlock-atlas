@@ -835,10 +835,55 @@ html.overlay-mode body {
 
 .ao-hero-items {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 8px;
-  flex: none;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
   margin-left: auto;
+}
+
+.ao-by-item {
+  display: inline-flex;
+  border-radius: 13px;
+}
+
+.ao-by-item.is-shared .ao-tile {
+  box-shadow: 0 0 0 2px #e6a832;
+}
+
+.ao-by-item.is-applicable .ao-tile {
+  outline: 1.5px solid #4ee0a5;
+  outline-offset: 1px;
+}
+
+.ao-card[data-applicable='true'] {
+  border-color: rgba(78, 224, 165, 0.55);
+}
+
+.ao-stages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.ao-stage-btn {
+  padding: 4px 10px;
+  border: 1px solid #2a3444;
+  border-radius: 999px;
+  background: #121824;
+  color: #9ba8b8;
+  font-size: calc(11.5px * var(--ao-text, 1));
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ao-stage-btn.is-active {
+  border-color: #e6a832;
+  background: rgba(230, 168, 50, 0.16);
+  color: #f4f7fb;
 }
 
 .ao-none {

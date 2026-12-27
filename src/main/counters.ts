@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import {
   BUNDLED_COUNTER_ITEMS,
   normalizeCounterData,
+  resolveCounterFileUpgrade,
   type CounterItemsData
 } from '@shared/counterItems'
 
@@ -13,21 +14,31 @@ let onChange: ((data: CounterItemsData) => void) | null = null
 
 /**
  * The counter sheet lives in the user's data folder so it can be edited
- * without a rebuild. It is seeded from the bundled copy on first run, then
- * watched and reloaded on every valid change.
+ * without a rebuild. It is seeded from the bundled copy on first run,
+ * backed up and upgraded when a v1 file is found, then watched for edits.
  */
 export function initCounterData(listener: (data: CounterItemsData) => void): void {
   filePath = join(app.getPath('userData'), 'counter-items.json')
   onChange = listener
   try {
-    if (!existsSync(filePath)) {
+    const raw = existsSync(filePath) ? readFileSync(filePath, 'utf8') : null
+    const decision = resolveCounterFileUpgrade(raw, BUNDLED_COUNTER_ITEMS)
+    if (decision.action === 'seed') {
       mkdirSync(dirname(filePath), { recursive: true })
-      writeFileSync(filePath, `${JSON.stringify(BUNDLED_COUNTER_ITEMS, null, 2)}\n`, 'utf8')
+      writeFileSync(filePath, `${JSON.stringify(decision.data, null, 2)}\n`, 'utf8')
+      current = decision.data
+    } else if (decision.action === 'upgrade') {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const backupPath = join(dirname(filePath), `counter-items.v${decision.fromVersion}.${stamp}.backup.json`)
+      writeFileSync(backupPath, decision.backupRaw, 'utf8')
+      writeFileSync(filePath, `${JSON.stringify(decision.data, null, 2)}\n`, 'utf8')
+      current = decision.data
+    } else if (decision.action === 'load') {
+      current = decision.data
     }
   } catch (err) {
-    console.error('[counters] could not write the editable data file:', err)
+    console.error('[counters] could not initialize the editable data file:', err)
   }
-  reloadCounterData()
   if (filePath) {
     watchFile(filePath, { persistent: false, interval: 700 }, (curr, prev) => {
       if (curr.mtimeMs !== prev.mtimeMs || curr.size !== prev.size) reloadCounterData()

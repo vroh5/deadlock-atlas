@@ -1,16 +1,26 @@
 import type {
+  ApiResult,
+  CounterItemView,
   HeroCountersPayload,
   HeroDetailView,
   HeroInfo,
   HeroStatsPayload,
   HeroStatView,
   ItemStatsPayload,
+  LiveState,
   MatchDetailView,
   ModeKey,
   PlayerProfileView,
   PlayerSearchHit,
   Settings
 } from '@shared/types'
+import {
+  COUNTER_ITEMS,
+  getMatchupBreakdown,
+  itemIconSrc,
+  normalizeCounterData,
+  type CounterItemsData
+} from '@shared/counterItems'
 import { api, invoke } from './bridge'
 
 export interface HomePayload {
@@ -52,8 +62,50 @@ export function getHeroDetail(heroId: number, mode: ModeKey): Promise<HeroDetail
   return api<HeroDetailView>('data:heroDetail', { heroId, mode })
 }
 
-export function getHeroCounters(): Promise<HeroCountersPayload> {
-  return api<HeroCountersPayload>('data:heroCounters')
+export async function getCounterSheet(): Promise<CounterItemsData> {
+  try {
+    const res = await invoke<ApiResult<CounterItemsData>>('counters:getData')
+    if (res?.ok && res.data) return normalizeCounterData(res.data, COUNTER_ITEMS)
+  } catch {
+    /* fallback to bundled */
+  }
+  return COUNTER_ITEMS
+}
+
+export async function getHeroCounters(): Promise<HeroCountersPayload> {
+  const [heroes, sheet, live] = await Promise.all([
+    getHeroesCached(),
+    getCounterSheet(),
+    invoke<LiveState>('live:get').catch(() => null)
+  ])
+  const assets = live?.counterAssets ?? {}
+  const out: HeroCountersPayload = {}
+  for (const h of heroes) {
+    const breakdown = getMatchupBreakdown(h.name, sheet)
+    if (!breakdown) continue
+    const mapItems = (list: typeof breakdown.stages.lane): CounterItemView[] =>
+      list.slice(0, 3).map((entry, idx) => {
+        const asset = assets[entry.item]
+        return {
+          itemId: asset?.id ?? idx + 1,
+          name: entry.item,
+          image: asset?.image || itemIconSrc(entry.item),
+          slot: asset?.slot || (entry.color === 'purple' ? 'spirit' : 'vitality'),
+          tier: asset?.tier ?? 0,
+          cost: asset?.cost ?? 0,
+          reason: entry.reason
+        }
+      })
+    out[h.id] = {
+      weakPoints: breakdown.threats.map((t) => t.name),
+      rows: {
+        early: mapItems(breakdown.stages.lane),
+        mid: mapItems(breakdown.stages.mid),
+        late: mapItems(breakdown.stages.late)
+      }
+    }
+  }
+  return out
 }
 
 export function getItemStats(mode: ModeKey): Promise<ItemStatsPayload> {

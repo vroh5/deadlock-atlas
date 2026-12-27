@@ -339,12 +339,14 @@ export interface LiveMatchView {
 
 export type LivePhase = 'paused' | 'standby' | 'searching' | 'inMatch'
 
-/** Soul cost and shop icon for a counter item, from the cached /v1/assets/items data. */
+/** Soul cost, tier, slot, and shop icon for a counter item, from the cached /v1/assets/items data. */
 export interface CounterItemAsset {
   id: number
   name: string
   cost: number
   image: string
+  slot?: string
+  tier?: number
 }
 
 /** Keyed by the exact item name used in counter-items.json. */
