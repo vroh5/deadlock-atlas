@@ -74,7 +74,7 @@ const CHAPTERS: StoryChapter[] = [
     eyebrow: 'Counter Items',
     title: 'Ranked team counters in one glance.',
     description:
-      'Pick up to six enemy heroes manually and Atlas immediately ranks the items that cover the most threats—broken down by deadlockitembuilder.com priority order and 13 item categories.',
+      'Open Live to pull opponent heroes from your active match—or pick up to six enemy heroes manually—and Atlas immediately ranks the items that cover the most threats, broken down by deadlockitembuilder.com priority order and 13 item categories.',
     accent: '#ffd166',
     points: [
       '44 heroes × 5 ordered counter items bundled locally',
@@ -278,7 +278,7 @@ export function HomePage() {
             </h1>
 
             <p className="mt-6 max-w-xl text-base leading-relaxed text-[#8f9cae] sm:text-xl">
-              Stats tracker, manual counter-pick overlay, and 2026 Wrapped built on public Deadlock
+              Stats tracker, live counter-pick overlay, and 2026 Wrapped built on public Deadlock
               data — zero memory reading, zero game injection.
             </p>
 
@@ -490,7 +490,8 @@ export function HomePage() {
             </h2>
           </div>
           <p className="max-w-md text-sm text-[#8f9cae]">
-            Pick up to six enemy heroes. The panel ranks the items that cover the most threats.
+            Pick up to six enemy heroes manually, or open Live to track opponents from your active
+            match. The panel ranks the items that cover the most threats.
           </p>
         </motion.div>
         <div className="overflow-x-auto rounded-3xl border border-white/10 bg-[#0b0f16] p-4 shadow-2xl sm:p-6">

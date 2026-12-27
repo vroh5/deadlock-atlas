@@ -52,6 +52,34 @@ export interface RawMatchHistoryRow {
   ranked_delta?: number | null
 }
 
+export interface ActiveMatchPlayer {
+  account_id: number
+  team?: number | null
+  team_parsed?: string | null
+  hero_id?: number | null
+  abandoned?: boolean | null
+}
+
+export interface ActiveTeamStats {
+  team?: number | null
+  team_parsed?: string | null
+  net_worth?: number | null
+  brawl_score?: number | null
+}
+
+export interface ActiveMatch {
+  match_id: number
+  start_time: number
+  players?: ActiveMatchPlayer[]
+  team_stats?: ActiveTeamStats[]
+  net_worth_team_0?: number | null
+  net_worth_team_1?: number | null
+  spectators?: number | null
+  match_mode_parsed?: string | null
+  game_mode_parsed?: string | null
+  region_mode_parsed?: string | null
+}
+
 export interface WrappedBundle {
   profile: SteamProfile
   rank: RankInfo | null
@@ -158,6 +186,16 @@ export async function getHeroesMap(): Promise<Map<number, HeroAsset>> {
     })
   }
   return map
+}
+
+/** Live matches for one tracked Steam account. Kept uncached so the lineup stays fresh. */
+export async function fetchActiveMatches(accountId: number): Promise<ActiveMatch[]> {
+  const raw = await fetchJson<ActiveMatch[]>(
+    buildUrl('/v1/matches/active', { account_id: accountId }),
+    0,
+    12_000
+  )
+  return Array.isArray(raw) ? raw : []
 }
 
 interface RawSteamProfile {

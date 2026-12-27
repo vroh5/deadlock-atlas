@@ -5,10 +5,25 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FormEvent,
   type KeyboardEvent,
   type ReactNode
 } from 'react'
-import { ChevronDown, ChevronUp, Filter, Plus, Search, Trash2, X } from 'lucide-react'
+import {
+  AlertCircle,
+  ChevronDown,
+  ChevronUp,
+  Filter,
+  Loader2,
+  Play,
+  Plus,
+  Radio,
+  RefreshCw,
+  Search,
+  Square,
+  Trash2,
+  X
+} from 'lucide-react'
 import {
   BEST_ITEMS_COUNT,
   MAX_ENEMY_PICKS,
@@ -20,6 +35,7 @@ import {
   heroRingColor,
   itemIconFallbackSrc,
   itemIconSrc,
+  liveCounterEnemies,
   normalizeEnemySelection,
   rankTeamCounters,
   searchCounterHeroes,
@@ -27,23 +43,20 @@ import {
   type CounterItemsData,
   type TeamCounterEntry
 } from '@/shared/counterItems'
-const cn=(...a:any[])=>a.filter(Boolean).join(' ')
+import { useLiveTracker, type LiveTrackerController } from '@/lib/liveTracker'
+
+const cn = (...parts: Array<string | false | null | undefined>): string =>
+  parts.filter(Boolean).join(' ')
 
 export interface CounterOverlayProps {
   data: CounterItemsData
-  /** Selected enemy heroes, in selection order. */
+  /** Manually selected enemy heroes for the Counters tab, in selection order. */
   heroes: readonly string[]
   /** Optional online hero portraits keyed by lowercased hero name. */
   heroImages?: Record<string, string>
   /** Optional online item icons keyed by exact item name. */
   itemImages?: Record<string, string>
   onChangeHeroes?: (heroes: string[]) => void
-  /** Live phase ('standby'|'searching'|'inMatch'|'paused'|'demo'). */
-  livePhase?: string
-  /** Enemy heroes detected from live match (canonical names, in priority order). */
-  liveEnemies?: readonly string[]
-  /** Full live match data when in-match; null when not. */
-  liveMatch?: any
 }
 
 type OverlayTab = 'counters' | 'live'
@@ -250,6 +263,390 @@ function EnemyRow({
   )
 }
 
+function formatClock(seconds: number): string {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0))
+  const minutes = Math.floor(total / 60)
+  return `${minutes}:${String(total % 60).padStart(2, '0')}`
+}
+
+function formatChecked(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  })
+}
+
+function useLiveClock(startTime: number | null, running: boolean): number {
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
+  useEffect(() => {
+    if (!running || startTime === null) return
+    const update = (): void => setNowSec(Math.floor(Date.now() / 1000))
+    update()
+    const timer = window.setInterval(update, 1000)
+    return () => window.clearInterval(timer)
+  }, [startTime, running])
+  return startTime === null ? 0 : Math.max(0, nowSec - startTime)
+}
+
+/** Setup screen shown on the Live tab until a player or demo is tracked. */
+function LiveSetup({ tracker }: { tracker: LiveTrackerController }): ReactNode {
+  const [input, setInput] = useState('')
+
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault()
+    void tracker.track(input)
+  }
+
+  return (
+    <div className="ao-live-setup">
+      <div className="ao-live-setup-head">
+        <span className="ao-live-setup-icon" aria-hidden>
+          <Radio size={21} />
+        </span>
+        <div>
+          <h2>Live opponent tracker</h2>
+          <p>
+            Follow your active Deadlock match. Opponent heroes are detected automatically and the
+            counter items below are rebuilt from the bundled counter data.
+          </p>
+        </div>
+      </div>
+
+      <form className="ao-live-form" onSubmit={submit}>
+        <label htmlFor="ao-live-account">Steam name, account ID, or profile URL</label>
+        <div className="ao-live-form-row">
+          <div className="ao-live-input">
+            <Search size={15} aria-hidden />
+            <input
+              id="ao-live-account"
+              type="text"
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="e.g. 1850778099 or your Steam name"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={tracker.resolving}
+              autoFocus
+            />
+          </div>
+          <button
+            type="submit"
+            className="ao-live-submit"
+            disabled={tracker.resolving || !input.trim()}
+          >
+            {tracker.resolving ? (
+              <Loader2 className="ao-spin" size={15} aria-hidden />
+            ) : (
+              <Radio size={15} aria-hidden />
+            )}
+            {tracker.resolving ? 'Finding…' : 'Track live'}
+          </button>
+        </div>
+      </form>
+
+      {tracker.error && (
+        <p className="ao-live-form-error" role="alert">
+          <AlertCircle size={14} aria-hidden />
+          <span>{tracker.error}</span>
+        </p>
+      )}
+
+      {tracker.candidates && tracker.candidates.length > 0 && (
+        <div className="ao-live-candidates" role="listbox" aria-label="Matching players">
+          <p>Multiple players found. Choose your account:</p>
+          {tracker.candidates.map((hit) => (
+            <button
+              key={hit.accountId}
+              type="button"
+              role="option"
+              aria-selected={false}
+              className="ao-live-candidate"
+              onClick={() => tracker.trackAccount(hit.accountId, hit.name)}
+            >
+              <span className="ao-live-avatar" aria-hidden>
+                {initials(hit.name)}
+              </span>
+              <span className="ao-live-cand-name">{hit.name}</span>
+              <span className="ao-live-cand-id">#{hit.accountId}</span>
+              {hit.matches30d !== null && (
+                <span className="ao-live-cand-meta">{hit.matches30d} / 30d</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="ao-live-divider">
+        <span>or</span>
+      </div>
+
+      <button type="button" className="ao-live-demo-btn" onClick={tracker.startDemo}>
+        <Play size={15} aria-hidden />
+        Try the demo tracker
+      </button>
+
+      <p className="ao-live-privacy">
+        Uses only the public deadlock-api.com live match feed. No login, no game files, no memory
+        reading.
+      </p>
+    </div>
+  )
+}
+
+/** Live tab: tracked opponents, their matchup clock, and the resulting counter items. */
+function LivePanel({
+  data,
+  tracker,
+  heroImages,
+  itemImages
+}: {
+  data: CounterItemsData
+  tracker: LiveTrackerController
+  heroImages?: Record<string, string>
+  itemImages?: Record<string, string>
+}): ReactNode {
+  const { phase, account, match, error, lastCheckedAt } = tracker
+  const isDemo = phase === 'demo'
+  const isLive = phase === 'inMatch'
+  const isActive = isLive || isDemo
+  const liveElapsed = useLiveClock(match?.startTime ?? null, isLive && Boolean(match))
+
+  const enemies = useMemo(
+    () => liveCounterEnemies(match?.enemies, data),
+    [match, data]
+  )
+  const ranked = useMemo(() => rankTeamCounters(enemies, null, data), [enemies, data])
+  const best = useMemo(() => ranked.slice(0, BEST_ITEMS_COUNT), [ranked])
+  const rows = useMemo(
+    () => enemies.map((hero) => ({ hero, items: getHeroCounterItems(hero, null, data) })),
+    [enemies, data]
+  )
+
+  if (phase === 'idle') {
+    return (
+      <div className="ao-body ao-live" data-live-phase="idle">
+        <LiveSetup tracker={tracker} />
+      </div>
+    )
+  }
+
+  const scanning = phase === 'connecting' || phase === 'searching'
+  const stateLabel = isDemo
+    ? 'Demo match'
+    : isLive
+      ? 'Live match'
+      : phase === 'connecting'
+        ? 'Connecting'
+        : phase === 'searching'
+          ? 'Searching for match'
+          : 'Feed unavailable'
+  const clock = isDemo && match ? match.elapsedS : liveElapsed
+  const showBanner = error && isActive
+
+  return (
+    <div
+      className="ao-body ao-live"
+      data-live-phase={phase}
+      data-live-enemies={enemies.length}
+    >
+      <div className="ao-live-head">
+        <span className={cn('ao-live-state', scanning && 'is-scanning')}>
+          <span className={cn('ao-live-dot', isActive && 'is-live')} aria-hidden />
+          {stateLabel}
+        </span>
+        <div className="ao-live-head-right">
+          {isActive && match && (
+            <span className="ao-live-meta">
+              {match.modeLabel} · {formatClock(clock)}
+            </span>
+          )}
+          {isLive && (
+            <>
+              <button
+                type="button"
+                className="ao-live-icon-btn"
+                aria-label="Refresh live match"
+                title="Refresh live match"
+                onClick={tracker.refresh}
+              >
+                <RefreshCw size={15} aria-hidden />
+              </button>
+              <button
+                type="button"
+                className="ao-live-icon-btn"
+                aria-label="Stop tracking"
+                title="Stop tracking"
+                onClick={tracker.stop}
+              >
+                <Square size={13} aria-hidden />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {isDemo && (
+        <div className="ao-live-banner">
+          <Radio size={14} aria-hidden />
+          <span>Demo match — sample enemy lineup</span>
+          <button type="button" onClick={tracker.stop}>
+            Exit demo
+          </button>
+        </div>
+      )}
+
+      {!isDemo && account && (
+        <div className="ao-live-tracked">
+          <span className="ao-live-account">
+            <Radio size={14} aria-hidden />
+            <strong>{account.label}</strong>
+            <span>#{account.accountId}</span>
+          </span>
+          <button type="button" className="ao-live-link" onClick={tracker.stop}>
+            Change player
+          </button>
+        </div>
+      )}
+
+      {!isActive && phase === 'error' && (
+        <div className="ao-live-statebox is-error" role="alert">
+          <span className="ao-live-state-icon" aria-hidden>
+            <AlertCircle size={22} />
+          </span>
+          <strong>Couldn’t check your live match</strong>
+          <p>{error ?? 'The live match feed did not respond. Try again in a moment.'}</p>
+          <button type="button" className="ao-live-refresh" onClick={tracker.refresh}>
+            <RefreshCw size={14} aria-hidden />
+            Try again
+          </button>
+        </div>
+      )}
+
+      {!isActive && phase !== 'error' && (
+        <div className="ao-live-statebox" role="status">
+          <span className="ao-live-state-icon" aria-hidden>
+            <Radio size={22} />
+          </span>
+          <strong>
+            {phase === 'connecting' ? 'Connecting to the live feed…' : 'Scanning for your live match'}
+          </strong>
+          <p>
+            Open Deadlock and start a match. Opponent heroes are picked up from the public live
+            match feed, then your counter items update automatically.
+          </p>
+          <span className="ao-live-checked">
+            {lastCheckedAt
+              ? `Last checked ${formatChecked(lastCheckedAt)}`
+              : 'Checking now…'}
+          </span>
+          <button type="button" className="ao-live-refresh" onClick={tracker.refresh}>
+            <RefreshCw size={14} aria-hidden />
+            Check now
+          </button>
+        </div>
+      )}
+
+      {showBanner && error && (
+        <div className="ao-live-warn" role="alert">
+          <AlertCircle size={14} aria-hidden />
+          <span>{error} Showing the last known lineup.</span>
+        </div>
+      )}
+
+      {isActive && match && (
+        <>
+          {match.myHeroName && (
+            <p className="ao-live-you">
+              {isDemo ? 'Sample hero: ' : 'You: '}
+              <strong>{match.myHeroName}</strong>
+              {match.region ? <> · {match.region}</> : null}
+            </p>
+          )}
+
+          {enemies.length === 0 ? (
+            <p className="ao-live-hint">
+              Match found. Waiting for opponent heroes to lock in — counter items will appear here
+              automatically as soon as the lineup is known.
+            </p>
+          ) : (
+            <>
+              <div className="ao-live-lineup" aria-label="Opponent heroes">
+                {enemies.map((hero) => (
+                  <div
+                    key={hero}
+                    className="ao-live-hero"
+                    style={ringStyle(hero, data)}
+                    data-live-hero={hero}
+                  >
+                    <div className="ao-portrait">
+                      <AssetImage
+                        sources={heroSources(hero, heroImages)}
+                        alt={hero}
+                        className="ao-portrait-img"
+                        fallback={initials(hero)}
+                      />
+                    </div>
+                    <span className="ao-live-hero-name">{hero}</span>
+                  </div>
+                ))}
+              </div>
+
+              <section className="ao-section" aria-labelledby="ao-live-best-head">
+                <div className="ao-sec-head">
+                  <h2 id="ao-live-best-head">Best vs this team</h2>
+                  <span>
+                    {enemies.length} {enemies.length === 1 ? 'enemy' : 'enemies'}
+                  </span>
+                </div>
+                {best.length === 0 ? (
+                  <p className="ao-empty">No counter items in the data for these heroes.</p>
+                ) : (
+                  <div className="ao-grid">
+                    {best.map((entry) => (
+                      <BestCard
+                        key={entry.item}
+                        entry={entry}
+                        selected={enemies}
+                        data={data}
+                        heroImages={heroImages}
+                        itemImages={itemImages}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="ao-section" aria-labelledby="ao-live-by-head">
+                <div className="ao-sec-head">
+                  <h2 id="ao-live-by-head">By enemy</h2>
+                  <span>{isDemo ? 'sample lineup' : 'detected opponents'}</span>
+                </div>
+                <div className="ao-hero-rows">
+                  {rows.map(({ hero, items }) => (
+                    <EnemyRow
+                      key={hero}
+                      hero={hero}
+                      items={items}
+                      data={data}
+                      heroImages={heroImages}
+                      itemImages={itemImages}
+                    />
+                  ))}
+                </div>
+              </section>
+
+              <footer className="ao-foot">{counterAttribution(data)}</footer>
+            </>
+          )}
+        </>
+      )}
+
+      {!isActive && phase !== 'error' && <div className="ao-foot" />}
+    </div>
+  )
+}
+
 function CompassLogo(): ReactNode {
   return (
     <span className="ao-logo" aria-hidden>
@@ -274,21 +671,18 @@ export function CounterOverlay({
   heroes,
   heroImages,
   itemImages,
-  onChangeHeroes,
-  liveEnemies
+  onChangeHeroes
 }: CounterOverlayProps): ReactNode {
-  const selected = useMemo(() => {
-    const base = normalizeEnemySelection(heroes, data)
-    if (liveEnemies && liveEnemies.length > 0) {
-      const next = [...base, ...liveEnemies]
-      return normalizeEnemySelection(next, data)
-    }
-    return base
-  }, [heroes, liveEnemies, data])
+  // Manual picks for the Counters tab.
+  const selected = useMemo(() => normalizeEnemySelection(heroes, data), [heroes, data])
+
+  // Live opponents tracked from the viewer's active match, separate from manual picks.
+  const tracker = useLiveTracker(data)
 
   const categories = useMemo(() => Object.keys(data.categories), [data])
 
   const [tab, setTab] = useState<OverlayTab>('counters')
+  const prevPhase = useRef(tracker.phase)
   const [collapsed, setCollapsed] = useState(false)
   const [adding, setAdding] = useState(false)
   const [query, setQuery] = useState('')
@@ -306,6 +700,18 @@ export function CounterOverlay({
   }
 
   useEffect(() => clearUndoTimer, [])
+
+  // When live tracking discovers an active match, bring the Live tab forward
+  // once. Manually switching back to Counters afterwards is respected.
+  useEffect(() => {
+    const previous = prevPhase.current
+    prevPhase.current = tracker.phase
+    if (tracker.phase === 'inMatch' && previous !== 'inMatch' && previous !== 'demo') {
+      setTab('live')
+      setAdding(false)
+      setFilterOpen(false)
+    }
+  }, [tracker.phase])
 
   useEffect(() => {
     if (adding) inputRef.current?.focus()
@@ -414,12 +820,15 @@ export function CounterOverlay({
     }
   }
 
+  const liveSignal = tracker.phase === 'inMatch' || tracker.phase === 'demo'
+
   return (
     <div
       className="counter-overlay ao-panel"
       data-tab={tab}
       data-collapsed={collapsed ? 'true' : 'false'}
       data-heroes={selected.length}
+      data-live-phase={tracker.phase}
     >
       <header className="ao-head app-drag">
         <div className="ao-brand">
@@ -434,7 +843,9 @@ export function CounterOverlay({
             role="tab"
             aria-selected={tab === 'counters'}
             className={cn('ao-tab', tab === 'counters' && 'is-active')}
-            onClick={() => setTab('counters')}
+            onClick={() => {
+              setTab('counters')
+            }}
           >
             Counters
           </button>
@@ -450,6 +861,7 @@ export function CounterOverlay({
             }}
           >
             Live
+            {liveSignal && <span className="ao-tab-dot" aria-hidden />}
           </button>
         </div>
         <button
@@ -468,9 +880,12 @@ export function CounterOverlay({
       </header>
 
       {!collapsed && tab === 'live' && (
-        <div className="ao-live">
-          <p>Coming soon</p>
-        </div>
+        <LivePanel
+          data={data}
+          tracker={tracker}
+          heroImages={heroImages}
+          itemImages={itemImages}
+        />
       )}
 
       {!collapsed && tab === 'counters' && (
@@ -695,7 +1110,9 @@ export function CounterOverlay({
 
       {undo && (
         <div className="ao-undo app-no-drag" role="status">
-          <span>Cleared {undo.length} {undo.length === 1 ? 'hero' : 'heroes'}</span>
+          <span>
+            Cleared {undo.length} {undo.length === 1 ? 'hero' : 'heroes'}
+          </span>
           <button type="button" className="ao-undo-btn" onClick={undoClear}>
             Undo
           </button>
