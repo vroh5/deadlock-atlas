@@ -196,6 +196,25 @@ export function normalizeEnemySelection(
   return out
 }
 
+/**
+ * Canonical counter-sheet hero names for a live enemy lineup, in lineup order,
+ * without duplicates and at most six. Unknown names are skipped.
+ */
+export function liveCounterEnemies(
+  enemies: ReadonlyArray<{ heroName?: string | null } | string> | null | undefined,
+  data: CounterItemsData = COUNTER_ITEMS
+): string[] {
+  if (!Array.isArray(enemies)) return []
+  const out: string[] = []
+  for (const enemy of enemies) {
+    if (out.length >= MAX_ENEMY_PICKS) break
+    const raw = typeof enemy === 'string' ? enemy : enemy?.heroName
+    const canonical = resolveCounterHero(raw, data)
+    if (canonical && !out.includes(canonical)) out.push(canonical)
+  }
+  return out
+}
+
 /** Categories that list an item, in the JSON category order. */
 export function categoriesForItem(
   item: string,

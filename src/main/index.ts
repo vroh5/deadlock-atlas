@@ -11,10 +11,17 @@ import type {
   SettingsPatch
 } from '@shared/types'
 import {
+  APP_ZOOM_DEFAULT,
+  APP_ZOOM_MAX,
+  APP_ZOOM_MIN,
   OVERLAY_DEFAULT_HEIGHT,
   OVERLAY_DESIGN_WIDTH,
+  OVERLAY_SCALE_DEFAULT,
   OVERLAY_MAX_OPACITY,
   OVERLAY_MIN_OPACITY,
+  OVERLAY_OVERSCALE_DEFAULT,
+  OVERLAY_OVERSCALE_MAX,
+  OVERLAY_OVERSCALE_MIN,
   OVERLAY_SCALE_MAX,
   OVERLAY_SCALE_MIN
 } from '@shared/types'
@@ -90,7 +97,25 @@ function sendToAll(channel: string, payload: unknown): void {
 }
 
 function overlayScale(): number {
-  return clamp(Number(getSettings().overlay.scale) || OVERLAY_SCALE_MAX, OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX)
+  return clamp(Number(getSettings().overlay.scale) || OVERLAY_SCALE_DEFAULT, OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX)
+}
+
+function appZoom(): number {
+  return clamp(Number(getSettings().appZoom) || APP_ZOOM_DEFAULT, APP_ZOOM_MIN, APP_ZOOM_MAX)
+}
+
+/** In-game popup overscaling (separate from the app overscaling). */
+function overlayOverscale(): number {
+  return clamp(
+    Number(getSettings().overlay.overscale) || OVERLAY_OVERSCALE_DEFAULT,
+    OVERLAY_OVERSCALE_MIN,
+    OVERLAY_OVERSCALE_MAX
+  )
+}
+
+/** Total zoom of the overlay window: base panel scale times the popup overscaling. */
+function overlayTotalScale(): number {
+  return overlayScale() * overlayOverscale()
 }
 
 function overlayConfig(): OverlayConfig {
@@ -106,7 +131,7 @@ function overlayConfig(): OverlayConfig {
 
 /** Window size for the current scale and the last reported content height. */
 function overlaySize(): { width: number; height: number } {
-  const scale = overlayScale()
+  const scale = overlayTotalScale()
   return {
     width: Math.max(1, Math.round(OVERLAY_DESIGN_WIDTH * scale)),
     height: Math.max(1, Math.round(overlayNaturalHeight * scale))
@@ -150,7 +175,7 @@ function clampToWorkArea(
 /** Apply the current scale (page zoom) and content size to the overlay window. */
 function applyOverlayGeometry(): void {
   if (!overlayWindow || overlayWindow.isDestroyed()) return
-  const scale = overlayScale()
+  const scale = overlayTotalScale()
   try {
     overlayWindow.webContents.setZoomFactor(scale)
   } catch {
@@ -196,7 +221,9 @@ function createMainWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      spellcheck: false
+      spellcheck: false,
+      // App text and control size from Settings. The overlay has its own scale.
+      zoomFactor: appZoom()
     }
   })
   mainWindow.setMenu(null)
@@ -246,11 +273,13 @@ function createOverlayWindow(): void {
     icon: resourcesIconPath(),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
+      // Own session so Chromium zoom stays separate from the main window zoom.
+      partition: 'atlas-overlay',
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
       backgroundThrottling: false,
-      zoomFactor: overlayScale()
+      zoomFactor: overlayTotalScale()
     }
   })
   overlayWindow.setAlwaysOnTop(true, 'screen-saver')
@@ -525,6 +554,9 @@ function registerIpc(): void {
     }
     if (next.paused !== prev.paused || next.pollIntervalMs !== prev.pollIntervalMs || next.accountId !== prev.accountId) {
       void live.refreshNow('settings')
+    }
+    if (Math.abs(next.appZoom - prev.appZoom) > 0.0001 && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.setZoomFactor(next.appZoom)
     }
     broadcastSettings(next)
     applyOverlayGeometry()

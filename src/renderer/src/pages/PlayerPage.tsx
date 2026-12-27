@@ -7,12 +7,15 @@ import {
   ChevronRight,
   Clock3,
   ExternalLink,
+  Flame,
   History,
   Lock,
   Radio,
   RefreshCw,
   Search,
+  Sparkles,
   Swords,
+  Target,
   Trophy,
   Users,
   X
@@ -166,23 +169,26 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
       {backRow}
 
       {/* ---------------------------------------------------------- profile head */}
-      <header className="border-b border-[var(--f-line)] pb-6">
-        <div className="flex flex-wrap items-start gap-x-5 gap-y-4">
+      <header className="border-b border-[var(--f-line)] pb-8 lg:pb-10 relative overflow-hidden">
+        {/* Hero banner accent */}
+        <div className="absolute inset-0 -z-10 bg-[color-mix(in_srgb,var(--f-amber)_6%,transparent)] rounded-[2xl] translate-x-[-10%] translate-y-[-10%] opacity-0 animate-[bounce_3s_ease-in-out_infinite]" />
+
+        <div className="z-10 flex flex-wrap items-start gap-x-8 gap-y-8">
           {data.avatar ? (
             <img
               src={data.avatar}
               alt={`${data.name} avatar`}
-              className="size-[84px] shrink-0 rounded-xl border border-[var(--f-line-2)] object-cover"
+              className="size-[100px] shrink-0 rounded-xl border border-[var(--f-line-2)] object-cover shadow-[0_0_0_4px_color-mix(in_srgb,var(--f-amber)_20%)]"
               draggable={false}
             />
           ) : (
-            <span className="f-display grid size-[84px] shrink-0 place-items-center rounded-xl border border-[var(--f-line-2)] bg-[var(--f-panel)] text-[28px] font-bold text-[var(--f-amber)]">
+            <span className="f-display grid size-[100px] shrink-0 place-items-center rounded-xl border border-[var(--f-line-2)] bg-[var(--f-panel)] text-[36px] font-bold text-[var(--f-amber)] shadow-[0_0_0_4px_color-mix(in_srgb,var(--f-amber)_20%)]">
               {data.name.slice(0, 1).toUpperCase()}
             </span>
           )}
 
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11.5px] text-[var(--f-dim)]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {isTracked && (
                 <span
                   role="status"
@@ -194,14 +200,10 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
               <span className="f-num">Account {data.accountId}</span>
               {data.countryCode && <span>{data.countryCode.toUpperCase()}</span>}
             </div>
-            <h1 className="f-display mt-1.5 text-[34px] leading-[1.05] font-bold tracking-tight text-[var(--f-ink)] sm:text-[44px]">
+            <h1 className="f-display mt-2 text-[36px] leading-[1.1] font-bold tracking-tight text-[var(--f-ink)] sm:text-[48px]">
               {data.name}
             </h1>
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <RankCrest badge={data.rankBadge} />
-              {!rank.badge && <span className="text-[12px] text-[var(--f-mute)]">No ranked badge on record</span>}
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
               {isTracked ? (
                 <button onClick={() => void stopTracking()} disabled={trackingBusy} className="f-btn f-btn--primary">
                   <Check className="size-3.5" aria-hidden /> {trackingBusy ? 'Stopping…' : 'Tracking, click to stop'}
@@ -211,7 +213,7 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
                   <Radio className="size-3.5" aria-hidden /> {trackingBusy ? 'Starting…' : 'Track this player'}
                 </button>
               )}
-              <button onClick={() => void invoke('shell:openSteamProfile', data.accountId)} className="f-btn">
+              <button onClick={() => invoke('shell:openSteamProfile', data.accountId)} className="f-btn">
                 <ExternalLink className="size-3.5" aria-hidden /> Steam profile
               </button>
               <button onClick={() => navigate('/find')} className="f-btn f-btn--quiet">
@@ -220,37 +222,19 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
             </div>
           </div>
         </div>
-
-        <p className="mt-5 text-[11.5px] text-[var(--f-mute)]">
-          Public match data from deadlock-api.com and Steam. Last updated {timeAgo(data.fetchedAt)}
-          {profile.loading ? ', refreshing now.' : '.'}
-        </p>
-        {stale && (
-          <div
-            role="status"
-            className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-[var(--f-line-2)] bg-[var(--f-panel)] px-3 py-2 text-[12px] text-[var(--f-dim)]"
-          >
-            <span>
-              This page opened {Math.floor(ageMs / 60000)} minutes ago and has not been refreshed. The numbers may be out of date.
-            </span>
-            <button onClick={profile.reload} className="f-btn f-btn--quiet !h-7 !px-2 text-[var(--f-amber)]">
-              <RefreshCw className="size-3" aria-hidden /> Refresh
-            </button>
-          </div>
-        )}
       </header>
 
       {/* ------------------------------------------------------------- summary */}
-      <section className="mt-6 grid gap-0 border-b border-[var(--f-line)] pb-6 lg:grid-cols-2" aria-label="Player summary">
-        <div className="min-w-0 lg:pr-8">
+      <section className="mt-8 lg:mt-12 grid gap-0 lg:grid-cols-2" aria-label="Player summary">
+        <div className="min-w-0 lg:pr-10">
           <p className="f-kicker">Win rate</p>
-          <div className="mt-2 flex flex-wrap items-end gap-x-5 gap-y-2">
-            <p className="f-display f-num text-[54px] leading-none font-bold text-[var(--f-ink)] sm:text-[64px]">
+          <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-2">
+            <p className="f-display f-num text-[64px] leading-none font-bold text-[var(--f-ink)] sm:text-[80px]">
               {data.totals.winRate.toFixed(1)}
-              <span className="ml-1 text-[24px] font-semibold text-[var(--f-dim)]">%</span>
+              <span className="ml-1 text-[30px] font-semibold text-[var(--f-dim)]">%</span>
             </p>
-            <div className="pb-1.5">
-              <p className="f-num flex items-center gap-1.5 text-[13px] font-semibold">
+            <div className="pb-2">
+              <p className="f-num flex items-center gap-1.5 text-[14px] font-semibold">
                 <span className="inline-flex items-center gap-1 text-[var(--f-win)]">
                   <Check className="size-3.5" aria-hidden /> {data.totals.wins} wins
                 </span>
@@ -261,11 +245,11 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
                   <X className="size-3.5" aria-hidden /> {data.totals.losses} losses
                 </span>
               </p>
-              <p className="mt-1 text-[11.5px] text-[var(--f-mute)]">{data.totals.matches} matches on record</p>
+              <p className="mt-1.5 text-[12px] text-[var(--f-mute)]">{data.totals.matches} matches on record</p>
             </div>
           </div>
           <div
-            className="mt-5 flex h-1.5 w-full max-w-[360px] overflow-hidden rounded-full bg-[var(--f-line)]"
+            className="mt-6 flex h-2 w-full max-w-[400px] overflow-hidden rounded-full bg-[var(--f-line)]"
             role="img"
             aria-label={`${data.totals.wins} wins and ${data.totals.losses} losses`}
           >
@@ -274,15 +258,15 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
           </div>
         </div>
 
-        <div className="mt-6 min-w-0 border-t border-[var(--f-line)] pt-5 lg:mt-0 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+        <div className="mt-8 border-t border-[var(--f-line)] pt-6 lg:mt-0 lg:border-t-0 lg:border-l lg:pl-8">
           <div className="flex items-baseline justify-between gap-3">
             <p className="f-kicker">KDA trend</p>
-            <p className="f-num text-[11.5px] text-[var(--f-mute)]">
+            <p className="f-num text-[12px] text-[var(--f-mute)]">
               {trend.length >= 2 ? `last ${trend.length} matches` : 'not enough matches yet'}
             </p>
           </div>
           <KdaSparkline values={trend} />
-          <p className="mt-2 text-[12px] text-[var(--f-dim)]">
+          <p className="mt-3 text-[12px] text-[var(--f-dim)]">
             Overall KDA <span className="f-num font-semibold text-[var(--f-ink)]">{data.totals.kda.toFixed(2)}</span>
             {trend.length >= 2 && (
               <>
@@ -297,8 +281,8 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
       </section>
 
       {/* -------------------------------------------------------- recent matches */}
-      <section className="mt-8" aria-labelledby="field-matches-head">
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1.5">
+      <section className="mt-10 lg:mt-14" aria-labelledby="field-matches-head">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
           <div>
             <h2 id="field-matches-head" className="f-display text-[22px] font-semibold tracking-tight text-[var(--f-ink)]">
               Recent matches
@@ -311,41 +295,41 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
         </div>
 
         {data.matches.length === 0 ? (
-          <div className="f-panel mt-4 px-5 py-10 text-center">
+          <div className="f-panel mt-8 px-8 py-12 text-center">
             <span className="mx-auto flex size-10 items-center justify-center rounded-lg border border-[var(--f-line)] text-[var(--f-dim)]">
               <Swords className="size-4" aria-hidden />
             </span>
-            <p className="f-display mt-3 text-[16px] font-semibold text-[var(--f-ink)]">No public matches on record</p>
-            <p className="mx-auto mt-1 max-w-[44ch] text-[12px] leading-relaxed text-[var(--f-dim)]">
+            <p className="f-display mt-3 text-[18px] font-semibold text-[var(--f-ink)]">No public matches on record</p>
+            <p className="mx-auto mt-1 max-w-[52ch] text-[12px] leading-relaxed text-[var(--f-dim)]">
               This account has no public match history yet. New matches appear here after the game ends.
             </p>
           </div>
         ) : (
           <>
-            <div className="f-panel mt-4 overflow-hidden">
+            <div className="f-panel mt-6 overflow-hidden">
               <table className="field-table">
                 <caption className="sr-only">Recent matches, most recent first</caption>
                 <thead>
                   <tr className="border-b border-[var(--f-line)]">
-                    <th scope="col" className="w-[84px] py-2.5 pr-2 pl-4">
+                    <th scope="col" className="w-[100px] py-3 pr-4 pl-6">
                       Result
                     </th>
-                    <th scope="col" className="px-2 py-2.5">
+                    <th scope="col" className="px-4 py-3">
                       Hero
                     </th>
-                    <th scope="col" className="w-[92px] px-2 py-2.5 text-right">
+                    <th scope="col" className="w-[120px] px-4 py-3 text-right">
                       K / D / A
                     </th>
-                    <th scope="col" className="hidden w-[92px] px-2 py-2.5 text-right md:table-cell">
+                    <th scope="col" className="hidden w-[120px] px-4 py-3 text-right md:table-cell">
                       Souls
                     </th>
-                    <th scope="col" className="hidden w-[88px] px-2 py-2.5 text-right md:table-cell">
+                    <th scope="col" className="hidden w-[120px] px-4 py-3 text-right md:table-cell">
                       Duration
                     </th>
-                    <th scope="col" className="hidden w-[116px] py-2.5 pr-4 text-right lg:table-cell">
+                    <th scope="col" className="hidden w-[140px] py-3 pr-6 text-right lg:table-cell">
                       Played
                     </th>
-                    <th scope="col" className="hidden w-8 pr-3 md:table-cell">
+                    <th scope="col" className="hidden w-10 pr-4 md:table-cell">
                       <span className="sr-only">Open details</span>
                     </th>
                   </tr>
@@ -357,8 +341,8 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
                 </tbody>
               </table>
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11.5px] text-[var(--f-mute)]">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[12px] text-[var(--f-mute)]">
                 Showing {shownMatches.length} of {data.matches.length} matches.
               </p>
               {shownMatches.length < data.matches.length && (
@@ -372,8 +356,8 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
       </section>
 
       {/* --------------------------------------------------------------- hero pool */}
-      <section className="mt-10" aria-labelledby="field-heroes-head">
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1.5">
+      <section className="mt-12 lg:mt-16" aria-labelledby="field-heroes-head">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
           <div>
             <h2 id="field-heroes-head" className="f-display text-[22px] font-semibold tracking-tight text-[var(--f-ink)]">
               Hero pool
@@ -383,35 +367,35 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
         </div>
 
         {data.heroStats.length === 0 ? (
-          <div className="f-panel mt-4 px-5 py-10 text-center">
+          <div className="f-panel mt-8 px-8 py-12 text-center">
             <span className="mx-auto flex size-10 items-center justify-center rounded-lg border border-[var(--f-line)] text-[var(--f-dim)]">
               <Users className="size-4" aria-hidden />
             </span>
-            <p className="f-display mt-3 text-[16px] font-semibold text-[var(--f-ink)]">No hero stats yet</p>
-            <p className="mx-auto mt-1 max-w-[44ch] text-[12px] leading-relaxed text-[var(--f-dim)]">
+            <p className="f-display mt-3 text-[18px] font-semibold text-[var(--f-ink)]">No hero stats yet</p>
+            <p className="mx-auto mt-1 max-w-[52ch] text-[12px] leading-relaxed text-[var(--f-dim)]">
               Hero statistics appear once enough public matches are recorded for this account.
             </p>
           </div>
         ) : (
           <>
-            <div className="f-panel mt-4 overflow-hidden">
+            <div className="f-panel mt-6 overflow-hidden">
               <table className="field-table">
                 <caption className="sr-only">Most played heroes</caption>
                 <thead>
                   <tr className="border-b border-[var(--f-line)]">
-                    <th scope="col" className="px-4 py-2.5">
+                    <th scope="col" className="px-6 py-3">
                       Hero
                     </th>
-                    <th scope="col" className="w-[76px] px-2 py-2.5 text-right">
+                    <th scope="col" className="w-[100px] px-4 py-3 text-right">
                       Games
                     </th>
-                    <th scope="col" className="w-[150px] px-2 py-2.5 text-right">
+                    <th scope="col" className="w-[180px] px-4 py-3 text-right">
                       Win rate
                     </th>
-                    <th scope="col" className="hidden w-[84px] px-2 py-2.5 text-right sm:table-cell">
+                    <th scope="col" className="hidden w-[100px] px-4 py-3 text-right sm:table-cell">
                       KDA
                     </th>
-                    <th scope="col" className="w-8 pr-3">
+                    <th scope="col" className="w-10 pr-4">
                       <span className="sr-only">Open hero page</span>
                     </th>
                   </tr>
@@ -423,8 +407,8 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
                 </tbody>
               </table>
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11.5px] text-[var(--f-mute)]">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[12px] text-[var(--f-mute)]">
                 Aggregated across all modes from {data.totals.matches} public matches. Last updated {timeAgo(data.fetchedAt)}.
               </p>
               {data.heroStats.length > 10 && (
@@ -452,12 +436,12 @@ export function PlayerPage({ accountId }: { accountId: number }): ReactNode {
 function KdaSparkline({ values }: { values: number[] }): ReactNode {
   if (values.length < 2) {
     return (
-      <p className="mt-3 text-[12px] text-[var(--f-mute)]">Play at least two public matches to see a KDA trend.</p>
+      <p className="mt-4 text-[12px] text-[var(--f-mute)]">Play at least two public matches to see a KDA trend.</p>
     )
   }
-  const width = 220
-  const height = 46
-  const top = 6
+  const width = 260
+  const height = 52
+  const top = 8
   const bottom = height - 4
   const max = Math.max(3, ...values)
   const step = (width - 8) / (values.length - 1)
@@ -466,19 +450,18 @@ function KdaSparkline({ values }: { values: number[] }): ReactNode {
     const y = bottom - (Math.min(v, max) / max) * (bottom - top)
     return { x, y }
   })
-  const d = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
   const last = points[points.length - 1]
   const first = values[0]
   const newest = values[values.length - 1]
   return (
     <svg
-      className="mt-3 block h-auto w-full max-w-[320px]"
+      className="mt-4 block h-auto w-full max-w-[360px]"
       viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label={`KDA trend over the last ${values.length} matches: from ${first.toFixed(2)} to ${newest.toFixed(2)}, peak ${max.toFixed(2)}.`}
     >
       <line x1="4" y1={bottom} x2={width - 4} y2={bottom} stroke="var(--f-line)" strokeWidth="1" />
-      <path d={d} fill="none" stroke="var(--f-amber)" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
+      <path d={points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')} fill="none" stroke="var(--f-amber)" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" />
       <circle cx={last.x} cy={last.y} r="3" fill="var(--f-amber)" />
     </svg>
   )
@@ -501,16 +484,16 @@ function MatchTableRow({ row, onOpen }: { row: PlayerMatchRow; onOpen: () => voi
 
   return (
     <tr className="field-row">
-      <td className="py-2.5 pr-2 pl-4 whitespace-nowrap">{outcome}</td>
-      <td className="px-2 py-2.5">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <td className="py-3 pr-4 pl-6 whitespace-nowrap">{outcome}</td>
+      <td className="px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3.5">
           <HeroAvatar src={row.heroImage} name={row.heroName} hue={hueOf(row.heroId)} size="sm" />
           <div className="min-w-0">
-            <p className="f-display truncate text-[13px] font-semibold text-[var(--f-ink)]">{row.heroName}</p>
-            <p className="f-num text-[11.5px] text-[var(--f-mute)] md:hidden">
+            <p className="f-display truncate text-[14px] font-semibold text-[var(--f-ink)]">{row.heroName}</p>
+            <p className="f-num text-[12px] text-[var(--f-mute)] md:normal-case">
               {row.modeLabel}, {compactNumber(row.netWorth)} souls, {formatDuration(row.durationS)}
             </p>
-            <p className="hidden text-[11.5px] text-[var(--f-mute)] md:block">
+            <p className="hidden text-[12px] text-[var(--f-mute)] md:block">
               {row.modeLabel}
               {row.mode === 'ranked' && row.rankedDelta !== null && (
                 <span className={cn('f-num ml-1.5 font-semibold', row.rankedDelta >= 0 ? 'text-[var(--f-win)]' : 'text-[var(--f-loss)]')}>
@@ -529,19 +512,19 @@ function MatchTableRow({ row, onOpen }: { row: PlayerMatchRow; onOpen: () => voi
           aria-label={`Open match details: ${row.heroName}, ${resultWord}, ${row.modeLabel}, ${row.kills} kills, ${row.deaths} deaths, ${row.assists} assists, ${compactNumber(row.netWorth)} souls, ${formatDuration(row.durationS)}, ${timeAgo(row.startTime)}`}
         />
       </td>
-      <td className="f-num px-2 py-2.5 text-right text-[12.5px] whitespace-nowrap text-[var(--f-ink)]">
+      <td className="f-num px-4 py-3 text-right text-[13px] whitespace-nowrap text-[var(--f-ink)]">
         {row.kills}/{row.deaths}/{row.assists}
       </td>
-      <td className="f-num hidden px-2 py-2.5 text-right text-[12.5px] whitespace-nowrap text-[var(--f-dim)] md:table-cell">
+      <td className="hidden px-4 py-3 text-right text-[12px] whitespace-nowrap text-[var(--f-dim)] md:table-cell">
         {compactNumber(row.netWorth)}
       </td>
-      <td className="f-num hidden px-2 py-2.5 text-right text-[12.5px] whitespace-nowrap text-[var(--f-dim)] md:table-cell">
+      <td className="hidden px-4 py-3 text-right text-[12px] whitespace-nowrap text-[var(--f-dim)] md:table-cell">
         {formatDuration(row.durationS)}
       </td>
-      <td className="hidden py-2.5 pr-4 text-right text-[11.5px] whitespace-nowrap text-[var(--f-mute)] lg:table-cell">
+      <td className="hidden py-3 pr-6 text-right text-[11.5px] whitespace-nowrap text-[var(--f-mute)] lg:table-cell">
         {timeAgo(row.startTime)}
       </td>
-      <td className="hidden pr-3 text-right md:table-cell">
+      <td className="hidden pr-4 text-right md:table-cell">
         <ChevronRight className="ml-auto size-3.5 text-[var(--f-mute)]" aria-hidden />
       </td>
     </tr>
@@ -552,10 +535,10 @@ function HeroPoolRow({ hero }: { hero: PlayerHeroStat }): ReactNode {
   const strong = hero.winRate >= 50
   return (
     <tr className="field-row">
-      <td className="py-2.5 pr-2 pl-4">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <td className="py-3 pr-4">
+        <div className="flex min-w-0 items-center gap-3.5">
           <HeroAvatar src={hero.image} name={hero.name} hue={hueOf(hero.heroId)} size="sm" />
-          <span className="f-display truncate text-[13px] font-semibold text-[var(--f-ink)]">{hero.name}</span>
+          <span className="f-display truncate text-[14px] font-semibold text-[var(--f-ink)]">{hero.name}</span>
         </div>
         <button
           type="button"
@@ -564,10 +547,10 @@ function HeroPoolRow({ hero }: { hero: PlayerHeroStat }): ReactNode {
           aria-label={`Open ${hero.name} hero page. ${hero.matches} games, ${hero.winRate.toFixed(1)} percent win rate, ${hero.kda.toFixed(2)} KDA.`}
         />
       </td>
-      <td className="f-num px-2 py-2.5 text-right text-[12.5px] whitespace-nowrap text-[var(--f-ink)]">{hero.matches}</td>
-      <td className="py-2.5 pr-2 pl-2">
-        <div className="flex items-center justify-end gap-2.5">
-          <span className="hidden h-1 w-[64px] overflow-hidden rounded-full bg-[var(--f-line)] sm:block" aria-hidden>
+      <td className="f-num px-4 py-3 text-right text-[13px] whitespace-nowrap text-[var(--f-ink)]">{hero.matches}</td>
+      <td className="py-3 pr-2">
+        <div className="flex items-center justify-end gap-3.5">
+          <span className="hidden h-1 w-[80px] overflow-hidden rounded-full bg-[var(--f-line)] sm:block" aria-hidden>
             <span
               className={cn('block h-full rounded-full', strong ? 'bg-[var(--f-win)]' : 'bg-[var(--f-loss)]')}
               style={{ width: `${Math.min(100, Math.max(0, hero.winRate))}%` }}
@@ -575,7 +558,7 @@ function HeroPoolRow({ hero }: { hero: PlayerHeroStat }): ReactNode {
           </span>
           <span
             className={cn(
-              'f-num w-[56px] text-right text-[12.5px] font-semibold whitespace-nowrap',
+              'f-num w-[64px] text-right text-[13px] font-semibold whitespace-nowrap',
               strong ? 'text-[var(--f-win)]' : 'text-[var(--f-loss)]'
             )}
           >
@@ -583,10 +566,10 @@ function HeroPoolRow({ hero }: { hero: PlayerHeroStat }): ReactNode {
           </span>
         </div>
       </td>
-      <td className="f-num hidden px-2 py-2.5 text-right text-[12.5px] whitespace-nowrap text-[var(--f-dim)] sm:table-cell">
+      <td className="hidden px-4 py-3 text-right text-[12px] whitespace-nowrap text-[var(--f-dim)] sm:table-cell">
         {hero.kda.toFixed(2)}
       </td>
-      <td className="pr-3 text-right">
+      <td className="pr-4 text-right">
         <ChevronRight className="ml-auto size-3.5 text-[var(--f-mute)]" aria-hidden />
       </td>
     </tr>
@@ -618,7 +601,7 @@ function MatchDetailModal({
 
   return createPortal(
     <motion.div
-      className="field fixed inset-0 z-[105] flex items-start justify-center overflow-y-auto p-4 pt-[5vh]"
+      className="field fixed inset-0 z-[105] flex items-start justify-center overflow-y-auto p-6 pt-[8vh]"
       style={{ background: 'color-mix(in srgb, var(--f-ground) 88%, transparent)' }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -631,21 +614,21 @@ function MatchDetailModal({
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, ease: EASE_OUT }}
-        className="relative mb-8 w-full max-w-[920px] overflow-hidden rounded-xl border border-[var(--f-line-2)] bg-[var(--f-panel)]"
+        className="relative mb-10 w-full max-w-[1000px] overflow-hidden rounded-2xl border border-[var(--f-line-2)] bg-[var(--f-panel)]"
         role="dialog"
         aria-modal="true"
         aria-label={`Match ${row.matchId} scoreboard`}
       >
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-[var(--f-line)] bg-[var(--f-panel)] px-5 py-4 sm:px-6">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--f-line)] bg-[var(--f-panel)] px-8 py-5 sm:px-10">
           <div className="min-w-0">
-            <h2 className="f-display flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-[20px] font-bold tracking-tight text-[var(--f-ink)]">
+            <h2 className="f-display flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[24px] font-bold tracking-tight text-[var(--f-ink)]">
               Match <span className="f-num">#{row.matchId}</span>
             </h2>
-            <p className="mt-1 text-[12px] text-[var(--f-dim)]">
+            <p className="mt-2 text-[13px] text-[var(--f-dim)]">
               {row.heroName}, {row.modeLabel}, {formatDateTime(row.startTime)}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-3">
             {data && (
               <Badge tone="neutral" className="f-num hidden sm:inline-flex">
                 <Clock3 className="size-3" aria-hidden /> {formatDuration(data.durationS)}
@@ -657,23 +640,23 @@ function MatchDetailModal({
           </div>
         </div>
 
-        <div className="p-5 sm:p-6">
+        <div className="p-8 sm:p-10">
           {detail.loading && !data ? (
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-6 lg:grid-cols-2">
               {[0, 1].map((col) => (
-                <div key={col} className="space-y-2">
-                  <Skeleton className="h-10 w-full rounded-lg" />
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Skeleton key={i} className="h-[64px] rounded-lg" />
+                <div key={col} className="space-y-3">
+                  <Skeleton className="h-12 w-full rounded-2xl" />
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <Skeleton key={i} className="h-[80px] rounded-2xl" />
                   ))}
                 </div>
               ))}
             </div>
           ) : detail.error && !data ? (
-            <div className="flex flex-col items-center gap-2 py-8 text-center" role="alert">
-              <p className="f-display text-[15px] font-semibold text-[var(--f-ink)]">Scoreboard unavailable</p>
-              <p className="max-w-sm text-[12px] leading-relaxed text-[var(--f-dim)]">{detail.error}</p>
-              <button onClick={detail.reload} className="f-btn mt-1">
+            <div className="flex flex-col items-center gap-3 py-8 text-center" role="alert">
+              <p className="f-display text-[18px] font-semibold text-[var(--f-ink)]">Scoreboard unavailable</p>
+              <p className="max-w-lg text-[14px] leading-relaxed text-[var(--f-dim)]">{detail.error}</p>
+              <button onClick={detail.reload} className="f-btn mt-2">
                 <RefreshCw className="size-3.5" aria-hidden /> Try again
               </button>
             </div>
@@ -690,71 +673,71 @@ function MatchDetailModal({
 function Scoreboard({ detail, accountId }: { detail: MatchDetailView; accountId: number }): ReactNode {
   return (
     <div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         {[0, 1].map((team) => {
           const players = detail.players.filter((p) => p.team === team)
           const won = detail.winningTeam === team
           return (
-            <div key={team} className="overflow-hidden rounded-[10px] border border-[var(--f-line)] bg-[var(--f-ground)]">
-              <div className="flex items-center justify-between gap-2 border-b border-[var(--f-line)] px-3.5 py-2.5">
+            <div key={team} className="overflow-hidden rounded-2xl border border-[var(--f-line)] bg-[var(--f-ground)]">
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--f-line)] px-5 py-3 sm:px-8">
                 <div className="min-w-0">
-                  <p className="f-display text-[13px] font-semibold text-[var(--f-ink)]">
+                  <p className="f-display text-[14px] font-semibold text-[var(--f-ink)]">
                     Team {team + 1}
                     {detail.winningTeam === null ? '' : won ? ', victory' : ', defeat'}
                   </p>
-                  <p className="f-num mt-0.5 text-[11.5px] text-[var(--f-mute)]">
+                  <p className="f-num mt-0.5 text-[12px] text-[var(--f-mute)]">
                     {compactNumber(detail.teamNetWorth[team as 0 | 1])} souls, {detail.teamKills[team as 0 | 1]} kills
                   </p>
                 </div>
                 {won && (
-                  <span className="f-num inline-flex items-center gap-1 rounded-md border border-[var(--f-amber)]/40 bg-[var(--f-amber)]/10 px-2 py-0.5 text-[11px] font-semibold text-[var(--f-amber)]">
+                  <span className="f-num inline-flex items-center gap-1 rounded-md border border-[var(--f-amber)]/40 bg-[var(--f-amber)]/10 px-2 py-0.5 text-[12px] font-semibold text-[var(--f-amber)]">
                     <Trophy className="size-3" aria-hidden /> Win
                   </span>
                 )}
               </div>
               <div className="divide-y divide-[var(--f-line)]">
                 {players.length === 0 ? (
-                  <p className="px-3 py-5 text-center text-[12px] text-[var(--f-dim)]">No player data for this team.</p>
+                  <p className="px-5 py-6 text-center text-[13px] text-[var(--f-dim)]">No player data for this team.</p>
                 ) : (
                   players.map((p) => {
                     const isMe = p.accountId === accountId
                     return (
-                      <div key={`${p.accountId}-${p.heroId}`} className={cn('px-3 py-2.5', isMe && 'bg-[var(--f-amber)]/[0.06]')}>
-                        <div className="flex items-center gap-2.5">
+                      <div key={`${p.accountId}-${p.heroId}`} className={cn('px-5 py-3', isMe && 'bg-[var(--f-amber)]/[0.06]')}>
+                        <div className="flex items-center gap-3.5">
                           <HeroAvatar src={p.heroImage} name={p.heroName} hue={hueOf(p.heroId)} size="sm" />
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <p className="f-display truncate text-[13px] font-semibold text-[var(--f-ink)]">{p.heroName}</p>
+                            <div className="flex items-center gap-2">
+                              <p className="f-display truncate text-[14px] font-semibold text-[var(--f-ink)]">{p.heroName}</p>
                               {isMe && (
-                                <span className="rounded border border-[var(--f-amber)]/40 px-1.5 text-[10px] font-semibold text-[var(--f-amber)]">
+                                <span className="rounded border border-[var(--f-amber)]/40 px-2 text-[11px] font-semibold text-[var(--f-amber)]">
                                   You
                                 </span>
                               )}
                             </div>
-                            <p className="truncate text-[11px] text-[var(--f-mute)]">{p.name}</p>
+                            <p className="truncate text-[12px] text-[var(--f-mute)]">{p.name}</p>
                           </div>
                           <div className="shrink-0 text-right">
-                            <p className="f-num text-[12px] font-semibold text-[var(--f-ink)]">
+                            <p className="f-num text-[13px] font-semibold text-[var(--f-ink)]">
                               {p.kills}/{p.deaths}/{p.assists}
                             </p>
-                            <p className="f-num text-[11px] text-[var(--f-mute)]">
+                            <p className="f-num text-[12px] text-[var(--f-mute)]">
                               {compactNumber(p.netWorth)} souls, level {p.level}
                             </p>
                           </div>
                         </div>
                         {p.items.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1 pl-[42px]">
-                            {p.items.slice(0, 10).map((it, idx) => (
+                          <div className="mt-3 flex flex-wrap gap-2 pl-[56px]">
+                            {p.items.slice(0, 12).map((it, idx) => (
                               <ItemImage
                                 key={`${it.id}-${idx}`}
                                 src={it.image}
                                 name={`${it.name}${it.sold ? ' (sold)' : ''}`}
-                                className={cn('size-6 border border-[var(--f-line)] bg-[var(--f-ground)] p-0.5', it.sold && 'opacity-40 grayscale')}
+                                className={cn('size-7 border border-[var(--f-line)] bg-[var(--f-ground)] p-0.5', it.sold && 'opacity-40 grayscale')}
                               />
                             ))}
-                            {p.items.length > 10 && (
-                              <span className="f-num grid size-6 place-items-center rounded-md border border-[var(--f-line)] text-[10px] text-[var(--f-mute)]">
-                                +{p.items.length - 10}
+                            {p.items.length > 12 && (
+                              <span className="f-num grid size-7 place-items-center rounded-md border border-[var(--f-line)] text-[11px] text-[var(--f-mute)]">
+                                +{p.items.length - 12}
                               </span>
                             )}
                           </div>
@@ -768,7 +751,7 @@ function Scoreboard({ detail, accountId }: { detail: MatchDetailView; accountId:
           )
         })}
       </div>
-      <p className="f-num mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11.5px] text-[var(--f-mute)]">
+      <p className="f-num mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-[12px] text-[var(--f-mute)]">
         <span className="inline-flex items-center gap-1.5">
           <Clock3 className="size-3" aria-hidden /> {formatDateTime(detail.startTime)}
         </span>

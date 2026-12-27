@@ -31,10 +31,18 @@ import {
   type CounterItemsData
 } from '@shared/counterItems'
 import {
+  APP_ZOOM_DEFAULT,
+  APP_ZOOM_MAX,
+  APP_ZOOM_MIN,
   OVERLAY_MAX_OPACITY,
   OVERLAY_MIN_OPACITY,
+  OVERLAY_OVERSCALE_DEFAULT,
+  OVERLAY_OVERSCALE_MAX,
+  OVERLAY_OVERSCALE_MIN,
   OVERLAY_SCALE_MAX,
   OVERLAY_SCALE_MIN,
+  OVERLAY_TEXT_MAX,
+  OVERLAY_TEXT_MIN,
   type ApiResult
 } from '@shared/types'
 import { invoke, on, openExternal } from '@/lib/bridge'
@@ -85,6 +93,9 @@ export function SettingsPage(): ReactNode {
   const [savingKeys, setSavingKeys] = useState(false)
   const [opacity, setOpacity] = useState(settings.overlay.opacity)
   const [scale, setScale] = useState(settings.overlay.scale)
+  const [popupText, setPopupText] = useState(settings.overlay.textScale)
+  const [appZoom, setAppZoom] = useState(settings.appZoom)
+  const [popupOverscale, setPopupOverscale] = useState(settings.overlay.overscale)
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [heroQuery, setHeroQuery] = useState('')
   const manualHeroes = settings.overlay.panel.selectedHeroes
@@ -127,6 +138,18 @@ export function SettingsPage(): ReactNode {
     setScale(settings.overlay.scale)
   }, [settings.overlay.scale])
 
+  useEffect(() => {
+    setPopupText(settings.overlay.textScale)
+  }, [settings.overlay.textScale])
+
+  useEffect(() => {
+    setAppZoom(settings.appZoom)
+  }, [settings.appZoom])
+
+  useEffect(() => {
+    setPopupOverscale(settings.overlay.overscale)
+  }, [settings.overlay.overscale])
+
   const toggleError = validateAccel(toggleKey)
   const keysDirty = toggleKey !== settings.hotkeys.toggle
 
@@ -140,6 +163,24 @@ export function SettingsPage(): ReactNode {
     const next = Math.round(clamp(value, OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX) * 100) / 100
     if (Math.abs(next - settings.overlay.scale) < 0.001) return
     void updateSettings({ overlay: { scale: next } })
+  }
+
+  const commitPopupText = (value: number): void => {
+    const next = Math.round(clamp(value, OVERLAY_TEXT_MIN, OVERLAY_TEXT_MAX) * 100) / 100
+    if (Math.abs(next - settings.overlay.textScale) < 0.001) return
+    void updateSettings({ overlay: { textScale: next } })
+  }
+
+  const commitAppZoom = (value: number): void => {
+    const next = Math.round(clamp(value, APP_ZOOM_MIN, APP_ZOOM_MAX) * 100) / 100
+    if (Math.abs(next - settings.appZoom) < 0.001) return
+    void updateSettings({ appZoom: next })
+  }
+
+  const commitPopupOverscale = (value: number): void => {
+    const next = Math.round(clamp(value, OVERLAY_OVERSCALE_MIN, OVERLAY_OVERSCALE_MAX) * 100) / 100
+    if (Math.abs(next - settings.overlay.overscale) < 0.001) return
+    void updateSettings({ overlay: { overscale: next } })
   }
 
   const saveHotkeys = async (): Promise<void> => {
@@ -395,14 +436,48 @@ export function SettingsPage(): ReactNode {
             <div className="space-y-3">
               <div className="rounded-2xl border border-foreground/[0.07] bg-foreground/[0.02] p-3.5">
                 <div className="flex items-center justify-between">
+                  <label htmlFor="popup-text-range" className="text-[13px] font-medium text-foreground">
+                    Popup text size
+                  </label>
+                  <span className="font-mono text-xs font-semibold text-primary">{Math.round(popupText * 100)}%</span>
+                </div>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                  Makes the text and controls inside the popup larger or smaller. The popup keeps the size set by Overlay
+                  scale.
+                </p>
+                <input
+                  id="popup-text-range"
+                  type="range"
+                  min={OVERLAY_TEXT_MIN}
+                  max={OVERLAY_TEXT_MAX}
+                  step={0.02}
+                  value={popupText}
+                  onChange={(e) => setPopupText(Number(e.target.value))}
+                  onPointerUp={() => commitPopupText(popupText)}
+                  onKeyUp={() => commitPopupText(popupText)}
+                  onBlur={() => commitPopupText(popupText)}
+                  className="atlas-range mt-3 w-full"
+                  style={{
+                    ['--fill' as string]: `${((popupText - OVERLAY_TEXT_MIN) / (OVERLAY_TEXT_MAX - OVERLAY_TEXT_MIN)) * 100}%`
+                  }}
+                  aria-label="Popup text size"
+                />
+                <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground/80">
+                  <span>80% small</span>
+                  <span>200% large</span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-foreground/[0.07] bg-foreground/[0.02] p-3.5">
+                <div className="flex items-center justify-between">
                   <label htmlFor="scale-range" className="text-[13px] font-medium text-foreground">
                     Overlay scale
                   </label>
                   <span className="font-mono text-xs font-semibold text-primary">{Math.round(scale * 100)}%</span>
                 </div>
                 <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
-                  The panel is 640 px wide at 100%. Shrink it from 50% to 100%; the window fits the panel as it grows or
-                  shrinks with your picks.
+                  The panel is 640 px wide at 100%. The default is 50%. Set its footprint from 5% (smallest) to 100%;
+                  the window fits the panel as it grows or shrinks with your picks.
                 </p>
                 <input
                   id="scale-range"
@@ -422,7 +497,7 @@ export function SettingsPage(): ReactNode {
                   aria-label="Overlay scale"
                 />
                 <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground/80">
-                  <span>50% compact</span>
+                  <span>5% smallest</span>
                   <span>100% full</span>
                 </div>
               </div>
@@ -601,7 +676,7 @@ export function SettingsPage(): ReactNode {
         </SettingsCard>
 
         {/* ------------------------------------------------------ appearance */}
-        <SettingsCard icon={<Palette className="size-4" />} title="Appearance & app" description="Theme and how Atlas behaves when you close the window.">
+        <SettingsCard icon={<Palette className="size-4" />} title="Application Settings" description="Theme, overscaling and how Atlas behaves when you close the window.">
           <div className="rounded-2xl border border-foreground/[0.07] bg-foreground/[0.02] p-3.5">
             <p className="text-[13px] font-medium text-foreground">Theme</p>
             <div className="mt-2.5 grid grid-cols-2 gap-2.5">
@@ -643,6 +718,104 @@ export function SettingsPage(): ReactNode {
             </div>
           </div>
 
+          <div className="mt-3 rounded-2xl border border-foreground/[0.07] bg-foreground/[0.02] p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="app-zoom-range" className="text-[13px] font-medium text-foreground">
+                Application Overscaling
+              </label>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs font-semibold text-primary">{Math.round(appZoom * 100)}%</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={Math.abs(appZoom - APP_ZOOM_DEFAULT) < 0.001}
+                  onClick={() => {
+                    setAppZoom(APP_ZOOM_DEFAULT)
+                    commitAppZoom(APP_ZOOM_DEFAULT)
+                  }}
+                >
+                  Reset to default
+                </Button>
+              </div>
+            </div>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+              Scales the main application window only. It does not change in-game popups or the overlay.
+            </p>
+            <input
+              id="app-zoom-range"
+              type="range"
+              min={APP_ZOOM_MIN}
+              max={APP_ZOOM_MAX}
+              step={0.05}
+              value={appZoom}
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                setAppZoom(v)
+                commitAppZoom(v)
+              }}
+              onKeyUp={() => commitAppZoom(appZoom)}
+              onBlur={() => commitAppZoom(appZoom)}
+              className="atlas-range mt-3 w-full"
+              style={{
+                ['--fill' as string]: `${((appZoom - APP_ZOOM_MIN) / (APP_ZOOM_MAX - APP_ZOOM_MIN)) * 100}%`
+              }}
+              aria-label="Application overscaling"
+            />
+            <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground/80">
+              <span>50% smallest</span>
+              <span>200% largest</span>
+            </div>
+          </div>
+
+          <div className="mt-3 rounded-2xl border border-foreground/[0.07] bg-foreground/[0.02] p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="popup-overscale-range" className="text-[13px] font-medium text-foreground">
+                In-Game Popup Overscaling
+              </label>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs font-semibold text-primary">{Math.round(popupOverscale * 100)}%</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={Math.abs(popupOverscale - OVERLAY_OVERSCALE_DEFAULT) < 0.001}
+                  onClick={() => {
+                    setPopupOverscale(OVERLAY_OVERSCALE_DEFAULT)
+                    commitPopupOverscale(OVERLAY_OVERSCALE_DEFAULT)
+                  }}
+                >
+                  Reset to default
+                </Button>
+              </div>
+            </div>
+            <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+              Scales in-game popups and the overlay window only. It does not change the main application.
+            </p>
+            <input
+              id="popup-overscale-range"
+              type="range"
+              min={OVERLAY_OVERSCALE_MIN}
+              max={OVERLAY_OVERSCALE_MAX}
+              step={0.05}
+              value={popupOverscale}
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                setPopupOverscale(v)
+                commitPopupOverscale(v)
+              }}
+              onKeyUp={() => commitPopupOverscale(popupOverscale)}
+              onBlur={() => commitPopupOverscale(popupOverscale)}
+              className="atlas-range mt-3 w-full"
+              style={{
+                ['--fill' as string]: `${((popupOverscale - OVERLAY_OVERSCALE_MIN) / (OVERLAY_OVERSCALE_MAX - OVERLAY_OVERSCALE_MIN)) * 100}%`
+              }}
+              aria-label="In-game popup overscaling"
+            />
+            <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground/80">
+              <span>50% smallest</span>
+              <span>200% largest</span>
+            </div>
+          </div>
+
           <div className="mt-3 space-y-3">
             <ToggleRow
               title="Launch at login"
@@ -667,7 +840,7 @@ export function SettingsPage(): ReactNode {
           <ul className="space-y-2.5">
             {[
               { k: 'Auto-show', v: 'The counter panel appears while a match is active and hides when the match ends. Ctrl+Shift+O shows or hides it at any time.' },
-              { k: 'Move & scale', v: 'Drag the panel by its header. Change the scale (50–100%) and opacity in Settings; the position is saved.' },
+              { k: 'Move & scale', v: 'Drag the panel by its header. Change the panel scale (5–100%), popup text size (80–200%) and opacity in Settings; the position is saved.' },
               { k: 'Demo mode', v: '“Test overlay” fills the sample roster (Calico, Mina, Yamato) for 90 seconds so you can check the layout.' },
               { k: 'Game log', v: 'Add -condebug to the Deadlock launch options in Steam. Atlas reads the match from Deadlock\'s console.log. For enemy heroes, turn on the Live Scoreboard Bridge in Mod Manager (Stats, Live). No game memory is touched.' }
             ].map((r) => (

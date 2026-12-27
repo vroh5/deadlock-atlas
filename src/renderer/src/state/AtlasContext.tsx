@@ -77,7 +77,8 @@ export function AtlasProvider({ children }: { children: ReactNode }): ReactNode 
     lastEndedAt: null,
     gameLog: 'missing',
     counterAssets: {},
-    heroImages: {}
+    heroImages: {},
+    overlayEnemies: []
   }))
   const [hotkeyErrors, setHotkeyErrors] = useState<string[]>([])
   const [overlayConfig, setOverlayConfig] = useState<OverlayConfig | null>(null)

@@ -10,7 +10,12 @@ import type {
   Settings
 } from '@shared/types'
 import { deriveLiveMatch, type DerivedLive } from '@shared/live'
-import { COUNTER_HEROES, normalizeEnemySelection, resolveCounterHero } from '@shared/counterItems'
+import {
+  COUNTER_HEROES,
+  liveCounterEnemies,
+  normalizeEnemySelection,
+  resolveCounterHero
+} from '@shared/counterItems'
 import {
   activeMatchFromRoster,
   bridgeRosterToRows,
@@ -596,7 +601,8 @@ export class LiveService extends EventEmitter {
       lastEndedAt: this.lastEndedAt,
       gameLog: this.log.level,
       counterAssets: this.assets,
-      heroImages: this.heroImages
+      heroImages: this.heroImages,
+      overlayEnemies: this.computeOverlayEnemies(match)
     }
 
     const signature = this.signatureOf(next)
@@ -604,6 +610,14 @@ export class LiveService extends EventEmitter {
     this.state = next
     if (changed) this.lastSignature = signature
     return changed || force
+  }
+
+  /**
+   * Canonical counter-sheet enemy names for the overlay's live tab: resolved
+   * from the live match view's enemies. Empty when no live enemies are known.
+   */
+  private computeOverlayEnemies(match: LiveMatchView | null): readonly string[] {
+    return liveCounterEnemies(match?.enemies)
   }
 
   private signatureOf(s: LiveState): string {

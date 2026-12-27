@@ -42,7 +42,7 @@ export function TitleBar({ onOpenPalette }: { onOpenPalette: () => void }): Reac
 
   return (
     <header
-      className="app-drag relative z-30 flex h-11 shrink-0 items-center justify-between border-b border-foreground/[0.07] bg-background pl-4 select-none"
+      className="app-drag relative z-30 flex h-11 shrink-0 items-center justify-between border-b border-foreground/[0.07] bg-background/55 pl-4 backdrop-blur-xl select-none"
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).closest('.app-no-drag')) return
         void toggleMaximize()

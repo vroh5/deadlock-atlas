@@ -41,6 +41,14 @@ export function Layout(): ReactNode {
 
   return (
     <div className="relative flex h-full overflow-hidden bg-background text-foreground">
+      <div
+        aria-hidden
+        className="atlas-app-bg pointer-events-none absolute inset-0 bg-cover bg-top bg-no-repeat"
+        style={{
+          backgroundImage:
+            "linear-gradient(180deg, rgba(7, 10, 16, 0.42) 0%, rgba(7, 10, 16, 0.68) 42%, rgba(7, 10, 16, 0.93) 100%), url('assets/app-bg.webp')"
+        }}
+      />
       <Sidebar />
       <div className="relative flex min-w-0 flex-1 flex-col">
         <TitleBar onOpenPalette={() => window.dispatchEvent(new CustomEvent('atlas:open-palette'))} />
@@ -73,7 +81,7 @@ export function Layout(): ReactNode {
           </main>
 
           {/* Floating primary dock — fixed height, centred over a soft fade. */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-background via-background/80 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-background/95 via-background/55 to-transparent" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center px-3 pb-3 sm:pb-4">
             <div className="pointer-events-auto">
               <IconDock items={dockItems} />

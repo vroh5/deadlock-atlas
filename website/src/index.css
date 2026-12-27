@@ -1,0 +1,98 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/sora";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme inline {
+  --color-background: #070a10;
+  --color-background-soft: #0b1019;
+  --color-card: #0e141e;
+  --color-card-2: #131b28;
+  --color-border: rgba(255, 255, 255, 0.09);
+  --color-foreground: #e9eef5;
+  --color-muted: #8f9cae;
+  --color-primary: #5ee6b0;
+  --color-primary-strong: #3dd6a0;
+  --color-primary-foreground: #04140e;
+  --color-accent: #ffd166;
+  --color-danger: #ff6b7a;
+  --color-info: #7cc4f5;
+
+  --font-display: "Sora Variable", "Sora", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #070a10;
+  --bg-soft: #0b1019;
+  --card: #0e141e;
+  --card-2: #131b28;
+  --border: rgba(255, 255, 255, 0.09);
+  --fg: #e9eef5;
+  --muted: #8f9cae;
+  --primary: #5ee6b0;
+  --primary-strong: #3dd6a0;
+  --primary-fg: #04140e;
+  --accent: #ffd166;
+  --danger: #ff6b7a;
+  --info: #7cc4f5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--fg);
+  overflow-x: clip;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Subtle tactical grid texture for bold game-like sections */
+.atlas-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* Thin scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}

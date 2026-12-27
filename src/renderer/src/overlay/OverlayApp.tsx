@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  COUNTER_ITEMS,
-  normalizeCounterData,
-  type CounterItemsData
-} from '@shared/counterItems'
+import { COUNTER_ITEMS, normalizeCounterData, type CounterItemsData } from '@shared/counterItems'
 import { invoke, on } from '@/lib/bridge'
 import type { ApiResult } from '@shared/types'
 import { useAtlas } from '@/state/AtlasContext'
@@ -77,6 +73,10 @@ export function OverlayApp(): ReactNode {
         heroImages={live.heroImages}
         itemImages={itemImages}
         onChangeHeroes={onChangeHeroes}
+        livePhase={live.phase}
+        liveEnemies={live.overlayEnemies}
+        liveMatch={live.match}
+        textScale={settings.overlay.textScale}
       />
     </div>
   )

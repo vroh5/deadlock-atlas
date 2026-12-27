@@ -94,7 +94,7 @@ export function Sidebar(): ReactNode {
   const layoutTransition = reduced ? { duration: 0 } : { duration: 0.18, ease: 'easeOut' as const }
 
   return (
-    <aside className="relative hidden h-full w-[232px] shrink-0 flex-col border-r border-foreground/[0.07] bg-background-soft lg:flex">
+    <aside className="relative hidden h-full w-[232px] shrink-0 flex-col border-r border-foreground/[0.07] bg-background-soft/70 backdrop-blur-xl lg:flex">
       <div className="px-4 pt-4 pb-3">
         <LogoWordmark />
       </div>

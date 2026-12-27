@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import {
   Check,
   ChevronRight,
+  Clock3,
   Eye,
   Info,
   Monitor,
@@ -40,7 +41,7 @@ function hueOf(heroId: number): number {
 }
 
 export function HomePage(): ReactNode {
-  const { mode, setMode } = useAtlas()
+  const { mode, setMode, live, refreshLive } = useAtlas()
   const toast = useToast()
   const home = useAsync(() => getHome(mode), [mode], { keepPrevious: true })
   const patches = useAsync(() => getPatches(), [])
@@ -61,6 +62,22 @@ export function HomePage(): ReactNode {
 
   return (
     <FieldPage>
+      {/* -------------------------------------------------------- live indicator */}
+      {live.match && (
+        <section className="border-b border-[var(--f-line)] pb-8">
+          <div className="flex items-center gap-4 px-4 py-3 rounded-lg border border-[var(--f-line-2)] bg-[var(--f-ground)]">
+            <span className="flex h-2 w-2 rounded-full bg-[var(--f-win)] animate-pulse" aria-hidden />
+            <span className="f-num text-[var(--f-win)]">
+              Live match active: <span className="text-[var(--f-ink)]">{live.match.modeLabel}</span>
+              · <span className="text-[var(--f-ink)]">{live.match.myHeroName}</span>
+            </span>
+            <button type="button" className="ml-auto f-btn f-btn--quiet" onClick={refreshLive}>
+              Refresh <Clock3 className="ml-1 size-3.5" aria-hidden />
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* -------------------------------------------------------- opening band */}
       <section className="border-b border-[var(--f-line)] pb-8">
         <div className="grid items-center gap-8 lg:grid-cols-[1.04fr_0.96fr]">
@@ -82,12 +99,12 @@ export function HomePage(): ReactNode {
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11.5px] text-[var(--f-mute)]">
               <span>Auto-shows during your matches</span>
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1">
                 <FieldKbd>Ctrl</FieldKbd>
                 <FieldKbd>Shift</FieldKbd>
                 <FieldKbd>O</FieldKbd> toggle
               </span>
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1">
                 <ShieldCheck className="size-3.5" aria-hidden /> No game memory access
               </span>
             </div>
@@ -102,10 +119,14 @@ export function HomePage(): ReactNode {
         <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div>
             <h2 id="home-meta-head" className="f-display text-[26px] leading-tight font-bold tracking-tight text-[var(--f-ink)] sm:text-[30px]">
-              Who&apos;s winning right now
+              Who's winning right now
             </h2>
             <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--f-dim)]">
-              Win rate, pick rate and tier over the last 30 days of public {MODE_LABELS[mode]} matches.
+              {live.match ? (
+                `Live match: <span className="text-[var(--f-win)]">${live.match.modeLabel}</span> - <span className="text-[var(--f-ink)]">${live.match.myHeroName}</span>`
+              ) : (
+                `Win rate, pick rate and tier over the last 30 days of public ${MODE_LABELS[mode]} matches.`
+              )}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -377,18 +398,12 @@ function TopHeroRow({ hero }: { hero: HeroStatView }): ReactNode {
               <span className="f-display truncate text-[13px] font-semibold text-[var(--f-ink)]">{hero.name}</span>
               <FieldTier tier={hero.tier} />
             </div>
-            <p className="truncate text-[11.5px] text-[var(--f-mute)] capitalize max-sm:normal-case md:hidden">
+            <p className="truncate text-[11.5px] text-[var(--f-mute)] capitalize max-sm:normal-case md:normal-case">
               {hero.pickRate.toFixed(1)}% pick, {compactNumber(hero.matches)} matches
             </p>
             <p className="hidden truncate text-[11.5px] text-[var(--f-mute)] capitalize md:block">{hero.role || 'Hero'}</p>
           </div>
         </div>
-        <button
-          type="button"
-          className="field-row-hit"
-          onClick={() => navigate(`/heroes/${hero.heroId}`)}
-          aria-label={`Open ${hero.name} hero page. Rank ${hero.rank}, ${hero.winRate.toFixed(1)} percent win rate, ${hero.pickRate.toFixed(1)} percent pick rate, ${compactNumber(hero.matches)} matches.`}
-        />
       </td>
       <td className="py-2.5 pr-2 pl-2">
         <div className="flex items-center justify-end gap-2.5">

@@ -90,6 +90,10 @@ html {
   background: var(--bg);
 }
 
+:root[data-theme="light"] .atlas-app-bg {
+  display: none;
+}
+
 body {
   margin: 0;
   overflow: hidden;

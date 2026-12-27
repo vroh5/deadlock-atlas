@@ -1,0 +1,1088 @@
+{
+  "note": "Sample data. Item order follows deadlockitembuilder.com (Nov 2026). Reasons are placeholder notes derived from each item category; edit this file to set your own.",
+  "source": "deadlockitembuilder.com",
+  "updated": "2026-11",
+  "categoryColors": {
+    "Damage - Spirit": "green",
+    "Damage - Bullet": "green",
+    "Damage - Both": "green",
+    "Casters": "purple",
+    "Healing": "green",
+    "Debuffs & CC": "green",
+    "Movement": "purple",
+    "Pick": "purple",
+    "Miscellaneous": "green",
+    "Resists - Spirit": "purple",
+    "Resists - Bullet": "green",
+    "Resists - Both": "green",
+    "Gunners": "purple"
+  },
+  "heroes": {
+    "Abrams": [
+      {
+        "item": "Rebuttal",
+        "reason": "Sample note: general utility pick."
+      },
+      {
+        "item": "Reactive Barrier",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Toxic Bullets",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Decay",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Healbane",
+        "reason": "Sample note: helps cut enemy healing."
+      }
+    ],
+    "Apollo": [
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Counterspell",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Spellbreaker",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Baba": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Rebuttal",
+        "reason": "Sample note: general utility pick."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      }
+    ],
+    "Bebop": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Counterspell",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Indomitable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Reactive Barrier",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Billy": [
+      {
+        "item": "Rebuttal",
+        "reason": "Sample note: general utility pick."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Ethereal Shift",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Calico": [
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Silence Wave",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Spellbreaker",
+        "reason": "Sample note: spirit damage counter pick."
+      }
+    ],
+    "Celeste": [
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Disarming Hex",
+        "reason": "Sample note: helps against gunners."
+      },
+      {
+        "item": "Spellbreaker",
+        "reason": "Sample note: spirit damage counter pick."
+      }
+    ],
+    "Deadman Danny": [
+      {
+        "item": "Spirit Shielding",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Reactive Barrier",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      }
+    ],
+    "Drifter": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Disarming Hex",
+        "reason": "Sample note: helps against gunners."
+      },
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Divine Barrier",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Plated Armor",
+        "reason": "Sample note: bullet damage counter pick."
+      }
+    ],
+    "Dynamo": [
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Rescue Beam",
+        "reason": "Sample note: pick or escape tool."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Ethereal Shift",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Graves": [
+      {
+        "item": "Monster Rounds",
+        "reason": "Sample note: general utility pick."
+      },
+      {
+        "item": "Ricochet",
+        "reason": "Sample note: bullet resist pick."
+      },
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Spirit Burn",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Healbane",
+        "reason": "Sample note: helps cut enemy healing."
+      }
+    ],
+    "Grey Talon": [
+      {
+        "item": "Rusted Barrel",
+        "reason": "Sample note: helps against gunners."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Spellbreaker",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      }
+    ],
+    "Haze": [
+      {
+        "item": "Indomitable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Plated Armor",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      }
+    ],
+    "Holliday": [
+      {
+        "item": "Indomitable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Rescue Beam",
+        "reason": "Sample note: pick or escape tool."
+      }
+    ],
+    "Infernus": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Debuff Reducer",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Healbane",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Counterspell",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Ivy": [
+      {
+        "item": "Counterspell",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      }
+    ],
+    "Kelvin": [
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Silence Wave",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Healbane",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Toxic Bullets",
+        "reason": "Sample note: helps cut enemy healing."
+      }
+    ],
+    "Lady Geist": [
+      {
+        "item": "Decay",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Silence Wave",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Healbane",
+        "reason": "Sample note: helps cut enemy healing."
+      }
+    ],
+    "Lash": [
+      {
+        "item": "Ethereal Shift",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Spellbreaker",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      }
+    ],
+    "McGinnis": [
+      {
+        "item": "Monster Rounds",
+        "reason": "Sample note: general utility pick."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Warp Stone",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      }
+    ],
+    "Mina": [
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Silence Wave",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Spellbreaker",
+        "reason": "Sample note: spirit damage counter pick."
+      }
+    ],
+    "Mirage": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Reactive Barrier",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Mo & Krill": [
+      {
+        "item": "Debuff Reducer",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Indomitable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Toxic Bullets",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Decay",
+        "reason": "Sample note: helps cut enemy healing."
+      }
+    ],
+    "Nurse Harrow": [
+      {
+        "item": "Healbane",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Spirit Shielding",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Disarming Hex",
+        "reason": "Sample note: helps against gunners."
+      },
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Paige": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Silence Wave",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Reactive Barrier",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Paradox": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Spellbreaker",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Indomitable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Warp Stone",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Debuff Reducer",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Pocket": [
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Silence Wave",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Divine Barrier",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Debuff Reducer",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Rat King": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Siphon Bullets",
+        "reason": "Sample note: general utility pick."
+      },
+      {
+        "item": "Decay",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Toxic Bullets",
+        "reason": "Sample note: helps cut enemy healing."
+      }
+    ],
+    "Rem": [
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Counterspell",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Monster Rounds",
+        "reason": "Sample note: general utility pick."
+      },
+      {
+        "item": "Healbane",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Toxic Bullets",
+        "reason": "Sample note: helps cut enemy healing."
+      }
+    ],
+    "Seven": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Disarming Hex",
+        "reason": "Sample note: helps against gunners."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      }
+    ],
+    "Shiv": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Spellbreaker",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Healbane",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Spirit Burn",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Debuff Reducer",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Silver": [
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Disarming Hex",
+        "reason": "Sample note: helps against gunners."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Warp Stone",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Return Fire",
+        "reason": "Sample note: bullet damage counter pick."
+      }
+    ],
+    "Sinclair": [
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Spellbreaker",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Spirit Shielding",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      }
+    ],
+    "Solomon": [
+      {
+        "item": "Reactive Barrier",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Spirit Shielding",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Debuff Reducer",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "The Doorman": [
+      {
+        "item": "Counterspell",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Warp Stone",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Silence Wave",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      }
+    ],
+    "Venator": [
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Disarming Hex",
+        "reason": "Sample note: helps against gunners."
+      },
+      {
+        "item": "Rusted Barrel",
+        "reason": "Sample note: helps against gunners."
+      },
+      {
+        "item": "Plated Armor",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Suppressor",
+        "reason": "Sample note: helps against gunners."
+      }
+    ],
+    "Victor": [
+      {
+        "item": "Healbane",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Toxic Bullets",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Decay",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Spirit Burn",
+        "reason": "Sample note: helps cut enemy healing."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      }
+    ],
+    "Vindicta": [
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Slowing Hex",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Phantom Strike",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      }
+    ],
+    "Violet": [
+      {
+        "item": "Reactive Barrier",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Spirit Shielding",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Debuff Reducer",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      }
+    ],
+    "Viscous": [
+      {
+        "item": "Rebuttal",
+        "reason": "Sample note: general utility pick."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Knockdown",
+        "reason": "Sample note: slows or stops enemy movement."
+      },
+      {
+        "item": "Silence Wave",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Warp Stone",
+        "reason": "Sample note: bullet damage counter pick."
+      }
+    ],
+    "Vyper": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Disarming Hex",
+        "reason": "Sample note: helps against gunners."
+      },
+      {
+        "item": "Return Fire",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Indomitable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      }
+    ],
+    "Warden": [
+      {
+        "item": "Extra Stamina",
+        "reason": "Sample note: pick or escape tool."
+      },
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Plated Armor",
+        "reason": "Sample note: bullet damage counter pick."
+      }
+    ],
+    "Wraith": [
+      {
+        "item": "Rusted Barrel",
+        "reason": "Sample note: helps against gunners."
+      },
+      {
+        "item": "Unstoppable",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Plated Armor",
+        "reason": "Sample note: bullet damage counter pick."
+      },
+      {
+        "item": "Disarming Hex",
+        "reason": "Sample note: helps against gunners."
+      },
+      {
+        "item": "Metal Skin",
+        "reason": "Sample note: bullet damage counter pick."
+      }
+    ],
+    "Yamato": [
+      {
+        "item": "Dispel Magic",
+        "reason": "Sample note: helps against debuffs and crowd control."
+      },
+      {
+        "item": "Spirit Resilience",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Spellbreaker",
+        "reason": "Sample note: spirit damage counter pick."
+      },
+      {
+        "item": "Silence Wave",
+        "reason": "Sample note: helps against casters."
+      },
+      {
+        "item": "Cursed Relic",
+        "reason": "Sample note: helps against casters."
+      }
+    ]
+  },
+  "categories": {
+    "Damage - Spirit": [
+      "Scourge",
+      "Spellbreaker",
+      "Spirit Resilience",
+      "Spirit Shielding",
+      "Witchmail"
+    ],
+    "Damage - Bullet": [
+      "Escalating Resilience",
+      "Metal Skin",
+      "Plated Armor",
+      "Return Fire",
+      "Warp Stone",
+      "Weapon Shielding"
+    ],
+    "Damage - Both": [
+      "Inhibitor"
+    ],
+    "Casters": [
+      "Focus Lens",
+      "Cursed Relic",
+      "Silence Wave",
+      "Silencer"
+    ],
+    "Healing": [
+      "Crippling Headshot",
+      "Decay",
+      "Healbane",
+      "Inhibitor",
+      "Spirit Burn",
+      "Toxic Bullets"
+    ],
+    "Debuffs & CC": [
+      "Counterspell",
+      "Debuff Reducer",
+      "Dispel Magic",
+      "Divine Barrier",
+      "Ethereal Shift",
+      "Grit",
+      "Guardian Ward",
+      "Indomitable",
+      "Reactive Barrier",
+      "Spellbreaker",
+      "Unstoppable"
+    ],
+    "Movement": [
+      "Arctic Blast",
+      "Capacitor",
+      "Knockdown",
+      "Mystic Slow",
+      "Phantom Strike",
+      "Slowing Hex"
+    ],
+    "Pick": [
+      "Divine Barrier",
+      "Enduring Speed",
+      "Extra Stamina",
+      "Fleetfoot",
+      "Guardian Ward",
+      "Rescue Beam",
+      "Stamina Mastery",
+      "Veil Walker",
+      "Warp Stone"
+    ],
+    "Miscellaneous": [
+      "Alchemical Fire",
+      "Cultist Sacrifice",
+      "Extra Regen",
+      "Healing Rite",
+      "Monster Rounds",
+      "Rebuttal",
+      "Restorative Locket",
+      "Siphon Bullets"
+    ],
+    "Resists - Spirit": [
+      "Focus Lens",
+      "Spirit Sap"
+    ],
+    "Resists - Bullet": [
+      "Armor Piercer",
+      "Bullet Resist",
+      "Ricochet",
+      "Silencer",
+      "Tank Buster"
+    ],
+    "Resists - Both": [
+      "Crippling Headshot"
+    ],
+    "Gunners": [
+      "Cursed Relic",
+      "Disarming Hex",
+      "Juggernaut",
+      "Phantom Strike",
+      "Rusted Barrel",
+      "Suppressor"
+    ]
+  }
+}

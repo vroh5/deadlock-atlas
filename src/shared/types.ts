@@ -405,6 +405,8 @@ export interface LiveState {
   counterAssets: CounterItemAssetMap
   /** Hero portraits keyed by lowercased hero name, for manual picks without a live roster. */
   heroImages: Record<string, string>
+  /** Enemy hero names detected from live match (canonical counter-sheet names). */
+  overlayEnemies: readonly string[]
 }
 
 export interface CounterPanelSettings {
@@ -415,8 +417,14 @@ export interface CounterPanelSettings {
 export interface OverlaySettings {
   enabled: boolean
   opacity: number
-  /** Panel scale (0.50–1.00) applied to the 640 px wide overlay design. */
+  /** Panel scale (0.05–1.00) applied to the 640 px wide overlay design. */
   scale: number
+  /** Settings version for scale migrations. */
+  scaleRev: number
+  /** Text size inside the popup (0.80–1.40). Does not change the popup footprint. */
+  textScale: number
+  /** In-game popup overscaling: scales the overlay window and its content only. */
+  overscale: number
   /** True once the user moves the scale slider themselves (keeps a chosen 100%). */
   scaleCustom?: boolean
   /** Saved top-left corner of the overlay panel; null = centered near the top. */
@@ -428,12 +436,26 @@ export interface OverlaySettings {
 export const OVERLAY_DESIGN_WIDTH = 640
 /** Initial window height until the renderer reports the real content height. */
 export const OVERLAY_DEFAULT_HEIGHT = 760
-export const OVERLAY_SCALE_MIN = 0.5
+export const OVERLAY_SCALE_MIN = 0.05
 export const OVERLAY_SCALE_MAX = 1
-/** Compact default size: 80% = 512 px wide. */
-export const OVERLAY_SCALE_DEFAULT = 0.8
+export const OVERLAY_SCALE_REV = 4
+/** Smallest default size: 50% = 320 px wide. The overlay scale is separate from the app zoom. */
+export const OVERLAY_SCALE_DEFAULT = 0.5
+export const OVERLAY_TEXT_MIN = 0.8
+export const OVERLAY_TEXT_MAX = 2
+export const OVERLAY_TEXT_DEFAULT = 1.8
 export const OVERLAY_MIN_OPACITY = 0.2
 export const OVERLAY_MAX_OPACITY = 1
+/** Application overscaling: main app window zoom. The overlay has its own overscaling. */
+export const APP_ZOOM_MIN = 0.5
+export const APP_ZOOM_MAX = 2
+export const APP_ZOOM_DEFAULT = 1
+/** In-game popup overscaling: overlay window zoom multiplier on top of the overlay scale. */
+export const OVERLAY_OVERSCALE_MIN = 0.5
+export const OVERLAY_OVERSCALE_MAX = 2
+export const OVERLAY_OVERSCALE_DEFAULT = 1
+/** Settings version for the overscaling defaults migration. */
+export const OVERSCALE_REV = 2
 
 export type SettingsPatch = Partial<Omit<Settings, 'overlay' | 'hotkeys'>> & {
   overlay?: Partial<OverlaySettings>
@@ -446,6 +468,8 @@ export interface Settings {
   accountAvatar: string | null
   hasOnboarded: boolean
   theme: 'dark' | 'light'
+  appZoom: number
+  overscaleRev: number
   overlay: OverlaySettings
   hotkeys: { toggle: string }
   launchAtLogin: boolean
@@ -460,11 +484,16 @@ export const DEFAULT_SETTINGS: Settings = {
   accountAvatar: null,
   hasOnboarded: false,
   theme: 'dark',
+  appZoom: APP_ZOOM_DEFAULT,
+  overscaleRev: OVERSCALE_REV,
   overlay: {
     enabled: true,
     opacity: 1,
     scale: OVERLAY_SCALE_DEFAULT,
     scaleCustom: false,
+    scaleRev: OVERLAY_SCALE_REV,
+    textScale: OVERLAY_TEXT_DEFAULT,
+    overscale: OVERLAY_OVERSCALE_DEFAULT,
     position: null,
     panel: { selectedHeroes: [] }
   },

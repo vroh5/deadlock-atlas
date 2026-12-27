@@ -18,6 +18,7 @@ import {
   heroPortraitSrc,
   heroRingColor,
   itemIconSrc,
+  liveCounterEnemies,
   normalizeCounterData,
   normalizeEnemySelection,
   rankTeamCounters,
@@ -146,6 +147,28 @@ describe('counter-items.json data', () => {
     expect(searchCounterHeroes('HAZE')).toEqual(['Haze'])
     expect(searchCounterHeroes('  krill ')).toEqual(['Mo & Krill'])
     expect(searchCounterHeroes('')).toHaveLength(44)
+  })
+})
+
+describe('live enemy tracking', () => {
+  it('maps live lineup names to counter-sheet heroes, dedupes and skips unknowns', () => {
+    expect(
+      liveCounterEnemies([
+        { heroName: 'calico' },
+        { heroName: 'Haze' },
+        { heroName: 'Unknown' },
+        { heroName: 'CALICO' },
+        { heroName: '  mo  &  krill ' },
+        'Yamato'
+      ])
+    ).toEqual(['Calico', 'Haze', 'Mo & Krill', 'Yamato'])
+    expect(liveCounterEnemies([])).toEqual([])
+    expect(liveCounterEnemies(null)).toEqual([])
+  })
+
+  it('keeps at most six live enemies', () => {
+    const all = COUNTER_HEROES.slice(0, 8).map((heroName) => ({ heroName }))
+    expect(liveCounterEnemies(all)).toHaveLength(MAX_ENEMY_PICKS)
   })
 })
 
@@ -297,6 +320,83 @@ describe('Atlas overlay rendering', () => {
     expect(count(markup, 'ao-slot-filled')).toBe(2)
     expect(count(markup, 'ao-slot-empty')).toBe(4)
     expect(markup).toContain('2 enemies')
+  })
+
+  it('renders the live tracker from live enemies and builds their counter items', () => {
+    const markup = renderToStaticMarkup(
+      createElement(CounterOverlay, {
+        data: COUNTER_ITEMS,
+        heroes: ['Abrams'],
+        livePhase: 'inMatch',
+        liveEnemies: DEMO_HEROES
+      })
+    )
+    expect(markup).toContain('data-tab="live"')
+    expect(markup).toContain('data-live-phase="inMatch"')
+    expect(markup).toContain('data-live-enemies="3"')
+    expect(markup).toContain('Live match')
+    expect(count(markup, 'data-live-hero=')).toBe(3)
+    expect(count(markup, 'class="ao-hero-row"')).toBe(3)
+    // Live enemies are tracked on their own; manual picks stay on the Counters tab.
+    expect(markup).toContain('data-hero="Calico"')
+    expect(markup).not.toContain('data-hero="Abrams"')
+    const cardOrder = [...markup.matchAll(/<article class="ao-card" data-item="([^"]+)"/g)].map(
+      (m) => m[1]
+    )
+    expect(cardOrder).toEqual([
+      'Silence Wave',
+      'Spirit Resilience',
+      'Cursed Relic',
+      'Spellbreaker',
+      'Slowing Hex',
+      'Dispel Magic'
+    ])
+    expect(markup).toContain('src="assets/heroes/calico.webp"')
+    expect(markup).toContain('Sample note: helps against casters.')
+  })
+
+  it('shows live tracker status when no enemy lineup is available', () => {
+    const idle = renderToStaticMarkup(
+      createElement(CounterOverlay, {
+        data: COUNTER_ITEMS,
+        heroes: [],
+        livePhase: 'standby',
+        initialTab: 'live'
+      })
+    )
+    expect(idle).toContain('data-tab="live"')
+    expect(idle).toContain('Waiting for a match')
+    expect(idle).not.toContain('ao-hero-row')
+
+    const searching = renderToStaticMarkup(
+      createElement(CounterOverlay, {
+        data: COUNTER_ITEMS,
+        heroes: [],
+        livePhase: 'searching',
+        initialTab: 'live'
+      })
+    )
+    expect(searching).toContain('In queue')
+
+    const paused = renderToStaticMarkup(
+      createElement(CounterOverlay, {
+        data: COUNTER_ITEMS,
+        heroes: [],
+        livePhase: 'paused',
+        initialTab: 'live'
+      })
+    )
+    expect(paused).toContain('Tracking paused')
+
+    const waiting = renderToStaticMarkup(
+      createElement(CounterOverlay, {
+        data: COUNTER_ITEMS,
+        heroes: [],
+        livePhase: 'inMatch'
+      })
+    )
+    // Without enemies the popup stays on the manual Counters tab.
+    expect(waiting).toContain('data-tab="counters"')
   })
 
   it('never invents data for unknown heroes and accepts an edited data set', () => {

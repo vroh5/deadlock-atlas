@@ -295,7 +295,7 @@ function HeroRow({ hero, counters }: { hero: HeroStatView; counters: HeroCounter
               <span className="f-display truncate text-[13px] font-semibold text-[var(--f-ink)]">{hero.name}</span>
               <FieldTier tier={hero.tier} />
             </div>
-            <p className="truncate text-[11.5px] text-[var(--f-mute)] capitalize max-sm:normal-case md:hidden">
+            <p className="truncate text-[11.5px] text-[var(--f-mute)] capitalize max-sm:normal-case md:normal-case">
               {hero.pickRate.toFixed(1)}% pick, {compactNumber(hero.matches)} games, {hero.kda.toFixed(2)} KDA
             </p>
             <p className="hidden truncate text-[11.5px] text-[var(--f-mute)] md:block">

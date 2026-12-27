@@ -19,6 +19,7 @@ import {
   heroRingColor,
   itemIconFallbackSrc,
   itemIconSrc,
+  liveCounterEnemies,
   normalizeEnemySelection,
   rankTeamCounters,
   searchCounterHeroes,
@@ -26,6 +27,7 @@ import {
   type CounterItemsData,
   type TeamCounterEntry
 } from '@shared/counterItems'
+import type { LiveMatchView } from '@shared/types'
 import { cn } from '@/lib/utils'
 
 export interface CounterOverlayProps {
@@ -37,6 +39,16 @@ export interface CounterOverlayProps {
   /** Optional online item icons keyed by exact item name. */
   itemImages?: Record<string, string>
   onChangeHeroes?: (heroes: string[]) => void
+  /** Live phase ('standby'|'searching'|'inMatch'|'paused'|'demo'). */
+  livePhase?: string
+  /** Enemy heroes detected from live match (canonical names, in priority order). */
+  liveEnemies?: readonly string[]
+  /** Full live match data when in-match; null when not. */
+  liveMatch?: LiveMatchView | null
+  /** Tab shown on first render when no live enemies are known yet. */
+  initialTab?: OverlayTab
+  /** Text size multiplier inside the popup (1 = normal). */
+  textScale?: number
 }
 
 type OverlayTab = 'counters' | 'live'
@@ -163,7 +175,6 @@ function BestCard({
   heroImages?: Record<string, string>
   itemImages?: Record<string, string>
 }): ReactNode {
-  const tagged = entry.heroes.join(', ')
   return (
     <article className="ao-card" data-item={entry.item}>
       <span className="ao-cover">
@@ -174,7 +185,7 @@ function BestCard({
         color={entry.color}
         size="lg"
         reason={entry.reason}
-        tipTitle={`${entry.item} — counters ${tagged}`}
+        tipTitle={`${entry.item} — counters ${entry.heroes.join(', ')}`}
         itemImages={itemImages}
       />
       <p className="ao-card-name">{entry.item}</p>
@@ -192,7 +203,7 @@ function BestCard({
                 sources={heroSources(hero, heroImages)}
                 alt=""
                 className="ao-mini-img"
-                fallback=""
+                fallback={initials(hero)}
               />
             </span>
           )
@@ -244,6 +255,145 @@ function EnemyRow({
   )
 }
 
+function formatClock(seconds: number): string {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0))
+  const minutes = Math.floor(total / 60)
+  return `${minutes}:${String(total % 60).padStart(2, '0')}`
+}
+
+/** Live tracker: enemy heroes from the running match and their counter items. */
+function LivePanel({
+  data,
+  enemies,
+  phase,
+  match,
+  heroImages,
+  itemImages
+}: {
+  data: CounterItemsData
+  enemies: readonly string[]
+  phase?: string
+  match?: LiveMatchView | null
+  heroImages?: Record<string, string>
+  itemImages?: Record<string, string>
+}): ReactNode {
+  const ranked = useMemo(() => rankTeamCounters(enemies, null, data), [enemies, data])
+  const best = useMemo(() => ranked.slice(0, BEST_ITEMS_COUNT), [ranked])
+  const rows = useMemo(
+    () => enemies.map((hero) => ({ hero, items: getHeroCounterItems(hero, null, data) })),
+    [enemies, data]
+  )
+  const inMatch = phase === 'inMatch' || Boolean(match)
+  const active = inMatch && enemies.length > 0
+
+  let stateLabel = 'Waiting for a match'
+  let hint = 'Live tracking is on. Enemy heroes and counter items show here when a match starts.'
+  if (phase === 'paused') {
+    stateLabel = 'Tracking paused'
+    hint = 'Resume live tracking to see the enemy team and its counter items.'
+  } else if (phase === 'searching') {
+    stateLabel = 'In queue'
+    hint = 'Enemy heroes appear here when the draft locks in.'
+  } else if (inMatch && !active) {
+    stateLabel = 'In match'
+    hint = 'Waiting for the enemy heroes. They appear here as soon as the lineup is known.'
+  } else if (active) {
+    stateLabel = 'Live match'
+  }
+
+  return (
+    <div
+      className="ao-body ao-live"
+      data-live-phase={phase ?? 'standby'}
+      data-live-enemies={enemies.length}
+    >
+      <div className="ao-live-head">
+        <span className="ao-live-state">
+          <span className={cn('ao-live-dot', active && 'is-live')} aria-hidden />
+          {stateLabel}
+        </span>
+        {inMatch && match && (
+          <span className="ao-live-meta">
+            {match.modeLabel} · {formatClock(match.elapsedS)}
+          </span>
+        )}
+      </div>
+      {inMatch && match?.myHeroName ? (
+        <p className="ao-live-you">
+          You: <strong>{match.myHeroName}</strong>
+        </p>
+      ) : null}
+      {!active ? (
+        <p className="ao-live-hint">{hint}</p>
+      ) : (
+        <>
+          <div className="ao-live-lineup" aria-label="Enemy heroes">
+            {enemies.map((hero) => (
+              <div key={hero} className="ao-live-hero" style={ringStyle(hero, data)} data-live-hero={hero}>
+                <div className="ao-portrait">
+                  <AssetImage
+                    sources={heroSources(hero, heroImages)}
+                    alt={hero}
+                    className="ao-portrait-img"
+                    fallback={initials(hero)}
+                  />
+                </div>
+                <span className="ao-live-hero-name">{hero}</span>
+              </div>
+            ))}
+          </div>
+
+          <section className="ao-section" aria-labelledby="ao-live-best-head">
+            <div className="ao-sec-head">
+              <h2 id="ao-live-best-head">Best vs this team</h2>
+              <span>
+                {enemies.length} {enemies.length === 1 ? 'enemy' : 'enemies'}
+              </span>
+            </div>
+            {best.length === 0 ? (
+              <p className="ao-empty">No counter items in the data for these heroes.</p>
+            ) : (
+              <div className="ao-grid">
+                {best.map((entry) => (
+                  <BestCard
+                    key={entry.item}
+                    entry={entry}
+                    selected={enemies}
+                    data={data}
+                    heroImages={heroImages}
+                    itemImages={itemImages}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="ao-section" aria-labelledby="ao-live-by-head">
+            <div className="ao-sec-head">
+              <h2 id="ao-live-by-head">By enemy</h2>
+              <span>live lineup</span>
+            </div>
+            <div className="ao-hero-rows">
+              {rows.map(({ hero, items }) => (
+                <EnemyRow
+                  key={hero}
+                  hero={hero}
+                  items={items}
+                  data={data}
+                  heroImages={heroImages}
+                  itemImages={itemImages}
+                />
+              ))}
+            </div>
+          </section>
+
+          <footer className="ao-foot">{counterAttribution(data)}</footer>
+        </>
+      )}
+    </div>
+  )
+}
+
 function CompassLogo(): ReactNode {
   return (
     <span className="ao-logo" aria-hidden>
@@ -268,12 +418,32 @@ export function CounterOverlay({
   heroes,
   heroImages,
   itemImages,
-  onChangeHeroes
+  onChangeHeroes,
+  livePhase,
+  liveEnemies,
+  liveMatch,
+  initialTab = 'counters',
+  textScale = 1
 }: CounterOverlayProps): ReactNode {
+  // Manual picks for the Counters tab; live enemies are tracked separately.
   const selected = useMemo(() => normalizeEnemySelection(heroes, data), [heroes, data])
+
+  // Enemy heroes from the running match, mapped to counter-sheet names.
+  const liveSelected = useMemo(() => {
+    const names =
+      liveEnemies && liveEnemies.length > 0
+        ? liveEnemies
+        : liveCounterEnemies(liveMatch?.enemies)
+    return normalizeEnemySelection(names, data)
+  }, [liveEnemies, liveMatch, data])
+
   const categories = useMemo(() => Object.keys(data.categories), [data])
 
-  const [tab, setTab] = useState<OverlayTab>('counters')
+  const [tab, setTab] = useState<OverlayTab>(() =>
+    liveEnemies && liveEnemies.length > 0 ? 'live' : initialTab
+  )
+  const tabTouched = useRef(false)
+  const prevLiveKey = useRef('')
   const [collapsed, setCollapsed] = useState(false)
   const [adding, setAdding] = useState(false)
   const [query, setQuery] = useState('')
@@ -291,6 +461,19 @@ export function CounterOverlay({
   }
 
   useEffect(() => clearUndoTimer, [])
+
+  // Open the live tracker by itself when a match with enemy heroes starts,
+  // unless the user already chose a tab for this match.
+  useEffect(() => {
+    const key = liveSelected.join('|')
+    const prev = prevLiveKey.current
+    prevLiveKey.current = key
+    if (!key) {
+      tabTouched.current = false
+      return
+    }
+    if (!prev && !tabTouched.current) setTab('live')
+  }, [liveSelected])
 
   useEffect(() => {
     if (adding) inputRef.current?.focus()
@@ -357,6 +540,7 @@ export function CounterOverlay({
 
   const openSearch = (): void => {
     if (selected.length >= MAX_ENEMY_PICKS) return
+    tabTouched.current = true
     setTab('counters')
     setCollapsed(false)
     setFilterOpen(false)
@@ -402,6 +586,13 @@ export function CounterOverlay({
   return (
     <div
       className="counter-overlay ao-panel"
+      style={{
+        ['--ao-text' as string]: textScale,
+        backgroundImage: "linear-gradient(180deg, rgba(8, 14, 18, 0.2) 0%, rgba(9, 15, 20, 0.42) 42%, rgba(11, 15, 22, 0.85) 68%, #0b0f16 88%), url('assets/overlay-bg.png')",
+        backgroundSize: 'cover, cover',
+        backgroundPosition: 'center top, center top',
+        backgroundRepeat: 'no-repeat, no-repeat'
+      }}
       data-tab={tab}
       data-collapsed={collapsed ? 'true' : 'false'}
       data-heroes={selected.length}
@@ -419,7 +610,10 @@ export function CounterOverlay({
             role="tab"
             aria-selected={tab === 'counters'}
             className={cn('ao-tab', tab === 'counters' && 'is-active')}
-            onClick={() => setTab('counters')}
+            onClick={() => {
+              tabTouched.current = true
+              setTab('counters')
+            }}
           >
             Counters
           </button>
@@ -429,12 +623,14 @@ export function CounterOverlay({
             aria-selected={tab === 'live'}
             className={cn('ao-tab', tab === 'live' && 'is-active')}
             onClick={() => {
+              tabTouched.current = true
               setTab('live')
               setAdding(false)
               setFilterOpen(false)
             }}
           >
             Live
+            {liveSelected.length > 0 && <span className="ao-tab-dot" aria-hidden />}
           </button>
         </div>
         <button
@@ -453,9 +649,14 @@ export function CounterOverlay({
       </header>
 
       {!collapsed && tab === 'live' && (
-        <div className="ao-live">
-          <p>Coming soon</p>
-        </div>
+        <LivePanel
+          data={data}
+          enemies={liveSelected}
+          phase={livePhase}
+          match={liveMatch}
+          heroImages={heroImages}
+          itemImages={itemImages}
+        />
       )}
 
       {!collapsed && tab === 'counters' && (
