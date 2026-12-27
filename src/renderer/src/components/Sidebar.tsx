@@ -11,6 +11,7 @@ import {
   Play,
   Search,
   Settings2,
+  Shield,
   Swords,
   TriangleAlert,
   UserRoundSearch,
@@ -29,6 +30,7 @@ import { useToast } from './ui/Toast'
 
 const NAV_LINKS: Array<{ id: string; label: string; icon: LucideIcon; to: string; match: RouteName[] }> = [
   { id: 'home', label: 'Home', icon: LayoutDashboard, to: '/', match: ['home'] },
+  { id: 'counters', label: 'Counters', icon: Shield, to: '/counters', match: ['counters'] },
   { id: 'heroes', label: 'Heroes', icon: Swords, to: '/heroes', match: ['heroes', 'hero'] },
   { id: 'items', label: 'Items', icon: Package, to: '/items', match: ['items'] },
   { id: 'players', label: 'Players', icon: UserRoundSearch, to: '/find', match: ['find', 'player'] },

@@ -11,9 +11,9 @@ import { ChevronDown, ChevronUp, Filter, Plus, Search, Trash2, X } from 'lucide-
 import {
   BEST_ITEMS_COUNT,
   MAX_ENEMY_PICKS,
+  MATCH_STAGES,
   categoryColorForItem,
   counterAttribution,
-  getHeroCounterItems,
   heroPortraitFallbackSrc,
   heroPortraitSrc,
   heroRingColor,
@@ -21,10 +21,13 @@ import {
   itemIconSrc,
   liveCounterEnemies,
   normalizeEnemySelection,
+  rankByEnemyCounters,
   rankTeamCounters,
   searchCounterHeroes,
+  type ByEnemyItem,
   type CounterColor,
   type CounterItemsData,
+  type MatchStage,
   type TeamCounterEntry
 } from '@shared/counterItems'
 import type { LiveMatchView } from '@shared/types'
@@ -176,7 +179,7 @@ function BestCard({
   itemImages?: Record<string, string>
 }): ReactNode {
   return (
-    <article className="ao-card" data-item={entry.item}>
+    <article className="ao-card" data-item={entry.item} data-applicable={entry.applicable ? 'true' : 'false'}>
       <span className="ao-cover">
         {entry.count}/{selected.length}
       </span>
@@ -221,7 +224,7 @@ function EnemyRow({
   itemImages
 }: {
   hero: string
-  items: ReturnType<typeof getHeroCounterItems>
+  items: ByEnemyItem[]
   data: CounterItemsData
   heroImages?: Record<string, string>
   itemImages?: Record<string, string>
@@ -239,15 +242,26 @@ function EnemyRow({
       <span className="ao-hero-name">{hero}</span>
       <div className="ao-hero-items">
         {items.map((entry) => (
-          <ItemTile
+          <span
             key={entry.item}
-            item={entry.item}
-            color={categoryColorForItem(entry.item, data)}
-            size="sm"
-            reason={entry.reason}
-            tipTitle={`${entry.item} vs ${hero}`}
-            itemImages={itemImages}
-          />
+            className={cn(
+              'ao-by-item',
+              entry.highlighted && 'is-shared',
+              entry.applicable && 'is-applicable'
+            )}
+            data-by-item={entry.item}
+            data-highlighted={entry.highlighted ? 'true' : 'false'}
+            data-applicable={entry.applicable ? 'true' : 'false'}
+          >
+            <ItemTile
+              item={entry.item}
+              color={categoryColorForItem(entry.item, data)}
+              size="sm"
+              reason={entry.reason}
+              tipTitle={`${entry.item} vs ${hero}`}
+              itemImages={itemImages}
+            />
+          </span>
         ))}
         {items.length === 0 && <span className="ao-none">No items in filter</span>}
       </div>
@@ -277,11 +291,16 @@ function LivePanel({
   heroImages?: Record<string, string>
   itemImages?: Record<string, string>
 }): ReactNode {
-  const ranked = useMemo(() => rankTeamCounters(enemies, null, data), [enemies, data])
+  const [liveStage, setLiveStage] = useState<MatchStage | 'all'>('all')
+  const livePlayerHero = match?.myHeroName ?? null
+  const ranked = useMemo(
+    () => rankTeamCounters(enemies, null, data, { stage: liveStage, playerHero: livePlayerHero }),
+    [enemies, data, liveStage, livePlayerHero]
+  )
   const best = useMemo(() => ranked.slice(0, BEST_ITEMS_COUNT), [ranked])
   const rows = useMemo(
-    () => enemies.map((hero) => ({ hero, items: getHeroCounterItems(hero, null, data) })),
-    [enemies, data]
+    () => rankByEnemyCounters(enemies, null, data, { stage: liveStage, playerHero: livePlayerHero }),
+    [enemies, data, liveStage, livePlayerHero]
   )
   const inMatch = phase === 'inMatch' || Boolean(match)
   const active = inMatch && enemies.length > 0
@@ -340,6 +359,20 @@ function LivePanel({
                 </div>
                 <span className="ao-live-hero-name">{hero}</span>
               </div>
+            ))}
+          </div>
+
+          <div className="ao-stages app-no-drag" role="group" aria-label="Filter live match stage">
+            {(['all', ...MATCH_STAGES] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={liveStage === s}
+                className={cn('ao-stage-btn', liveStage === s && 'is-active')}
+                onClick={() => setLiveStage(s)}
+              >
+                {s === 'all' ? 'All' : s === 'lane' ? 'Lane' : s === 'mid' ? 'Mid' : 'Late'}
+              </button>
             ))}
           </div>
 
@@ -449,6 +482,7 @@ export function CounterOverlay({
   const [query, setQuery] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
   const [activeCategories, setActiveCategories] = useState<string[]>([])
+  const [stage, setStage] = useState<MatchStage | 'all'>('all')
   const [undo, setUndo] = useState<string[] | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const undoTimer = useRef<number | null>(null)
@@ -559,14 +593,14 @@ export function CounterOverlay({
   }, [adding, query, data, selected])
 
   const ranked = useMemo(
-    () => rankTeamCounters(selected, activeCategories, data),
-    [selected, activeCategories, data]
+    () => rankTeamCounters(selected, activeCategories, data, { stage }),
+    [selected, activeCategories, data, stage]
   )
   const best = useMemo(() => ranked.slice(0, BEST_ITEMS_COUNT), [ranked])
 
   const rowItems = useMemo(
-    () => selected.map((hero) => ({ hero, items: getHeroCounterItems(hero, activeCategories, data) })),
-    [selected, activeCategories, data]
+    () => rankByEnemyCounters(selected, activeCategories, data, { stage }),
+    [selected, activeCategories, data, stage]
   )
 
   const onSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
@@ -825,6 +859,20 @@ export function CounterOverlay({
             </>
           )}
 
+          <div className="ao-stages app-no-drag" role="group" aria-label="Filter match stage">
+            {(['all', ...MATCH_STAGES] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={stage === s}
+                className={cn('ao-stage-btn', stage === s && 'is-active')}
+                onClick={() => setStage(s)}
+              >
+                {s === 'all' ? 'All' : s === 'lane' ? 'Lane' : s === 'mid' ? 'Mid' : 'Late'}
+              </button>
+            ))}
+          </div>
+
           <section className="ao-section" aria-labelledby="ao-best-head">
             <div className="ao-sec-head">
               <h2 id="ao-best-head">Best vs this team</h2>
@@ -855,7 +903,7 @@ export function CounterOverlay({
           <section className="ao-section" aria-labelledby="ao-by-head">
             <div className="ao-sec-head">
               <h2 id="ao-by-head">By enemy</h2>
-              <span>in priority order</span>
+              <span>coverage first</span>
             </div>
             {selected.length === 0 ? (
               <p className="ao-empty">Each enemy gets a row with up to five counter items.</p>

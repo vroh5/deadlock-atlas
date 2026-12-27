@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { LayoutDashboard, Package, Settings2, Swords, UserRoundSearch } from 'lucide-react'
+import { LayoutDashboard, Package, Settings2, Shield, Swords, UserRoundSearch } from 'lucide-react'
 import { CommandPalette } from './CommandPalette'
 import { Sidebar } from './Sidebar'
 import { TitleBar } from './TitleBar'
@@ -11,6 +11,7 @@ import { EASE_OUT } from '@/lib/utils'
 
 const DOCK_LINKS: Array<{ id: string; label: string; icon: DockItem['icon']; to: string; match: RouteName[] }> = [
   { id: 'home', label: 'Home', icon: LayoutDashboard, to: '/', match: ['home'] },
+  { id: 'counters', label: 'Counters', icon: Shield, to: '/counters', match: ['counters'] },
   { id: 'heroes', label: 'Heroes', icon: Swords, to: '/heroes', match: ['heroes', 'hero'] },
   { id: 'items', label: 'Items', icon: Package, to: '/items', match: ['items'] },
   { id: 'players', label: 'Players', icon: UserRoundSearch, to: '/find', match: ['find', 'player'] },

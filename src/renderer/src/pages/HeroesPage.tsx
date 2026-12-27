@@ -32,7 +32,7 @@ const SORT_DIR: Record<SortKey, 'asc' | 'desc'> = {
 }
 
 const COUNTER_STAGE_LABELS = [
-  ['early', 'Early'],
+  ['early', 'Lane'],
   ['mid', 'Mid'],
   ['late', 'Late']
 ] as const

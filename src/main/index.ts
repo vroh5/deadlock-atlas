@@ -30,7 +30,6 @@ import { getSettings, initStore, updateSettings } from './store'
 import { counterDataPath, getCounterData, initCounterData, stopCounterData } from './counters'
 import { initApiCache } from './api'
 import {
-  getHeroCounters,
   getHeroDetail,
   getHeroStats,
   getHeroes,
@@ -685,7 +684,6 @@ function registerIpc(): void {
   ipcMain.handle('data:itemStats', (_e, mode: 'ranked' | 'unranked' | 'brawl') =>
     safeData(() => getItemStats(mode))
   )
-  ipcMain.handle('data:heroCounters', () => safeData(() => getHeroCounters()))
   ipcMain.handle('data:searchPlayers', (_e, q: string) => safeData(() => searchPlayers(q)))
   ipcMain.handle('data:resolvePlayer', (_e, q: string) => safeData(() => resolvePlayer(q)))
   ipcMain.handle('data:playerProfile', (_e, accountId: number) => safeData(() => getPlayerProfile(accountId)))

@@ -5,8 +5,6 @@ import type {
   BuildItemView,
   BuildView,
   CounterItemAssetMap,
-  CounterItemView,
-  HeroCounterItemsView,
   HeroDetailView,
   HeroInfo,
   HeroStatView,
@@ -29,16 +27,6 @@ import { parseSteamInput, steam64ToAccountId } from '@shared/steam'
 import { tierFromWinRate } from '@shared/tiers'
 import { decodeRank } from '@shared/ranks'
 import { COUNTER_HEROES, collectHeroCounterItemNames } from '@shared/counterItems'
-import {
-  filterShopItems,
-  heroThreats,
-  planCounters,
-  STAGES,
-  THREAT_LABEL,
-  type RawApiHero,
-  type RawApiItem,
-  type ShopItem
-} from '@shared/counter'
 
 const DAY = 86400
 const HOUR = 3600
@@ -284,6 +272,8 @@ async function loadCounterItemAssets(): Promise<CounterItemAssetMap> {
       id: toNum(r.id, 0),
       name: r.name ?? name,
       cost,
+      slot: r.item_slot_type ?? '',
+      tier: toNum(r.item_tier, 0),
       // Prefer the shop image, which is square and reads well at icon size.
       image: r.shop_image_webp || r.shop_image || r.image_webp || r.image || ''
     }
@@ -423,105 +413,6 @@ export async function getCounterMatrix(mode: ModeKey): Promise<Map<string, Count
   }
   matrixCache.set(mode, { exp: Date.now() + 12 * HOUR * 1000, data: map })
   return map
-}
-
-// ------------------------------------------------------ hero counter items
-
-interface CounterAssets {
-  shopItems: ShopItem[]
-  abilitiesByClass: Map<string, RawApiItem>
-  heroes: RawApiHero[]
-}
-
-let counterAssetsPromise: Promise<CounterAssets> | null = null
-
-/** Raw hero + item assets from the API. Fetched fresh on each app open. */
-function getCounterAssets(): Promise<CounterAssets> {
-  if (!counterAssetsPromise) {
-    counterAssetsPromise = (async () => {
-      const [rawItems, rawHeroes] = await Promise.all([
-        apiGet<RawApiItem[]>('/v1/assets/items', { language: 'english' }, { ttlMs: 24 * HOUR * 1000, disk: true }),
-        apiGet<RawApiHero[]>(
-          '/v1/assets/heroes',
-          { only_active: true, language: 'english' },
-          { ttlMs: 24 * HOUR * 1000, disk: true }
-        )
-      ])
-      const abilitiesByClass = new Map<string, RawApiItem>()
-      for (const item of rawItems) {
-        if (item && item.type === 'ability' && typeof item.class_name === 'string' && item.class_name) {
-          abilitiesByClass.set(item.class_name, item)
-        }
-      }
-      return { shopItems: filterShopItems(rawItems), abilitiesByClass, heroes: rawHeroes }
-    })().catch((err) => {
-      counterAssetsPromise = null
-      throw err
-    })
-  }
-  return counterAssetsPromise
-}
-
-let heroCountersPromise: Promise<Record<number, HeroCounterItemsView>> | null = null
-
-/**
- * Counter item icons for every active hero, built from the API abilities and shop items.
- * Only normal shop stock: seasonal / holiday items, Street Brawl Legendary stock and
- * Enhanced / Corrupted copies are dropped by filterShopItems.
- */
-export function getHeroCounters(): Promise<Record<number, HeroCounterItemsView>> {
-  if (!heroCountersPromise) {
-    heroCountersPromise = buildHeroCounters().catch((err) => {
-      heroCountersPromise = null
-      throw err
-    })
-  }
-  return heroCountersPromise
-}
-
-async function buildHeroCounters(): Promise<Record<number, HeroCounterItemsView>> {
-  const { shopItems, abilitiesByClass, heroes } = await getCounterAssets()
-  const byId = new Map(shopItems.map((item) => [item.id, item]))
-  const out: Record<number, HeroCounterItemsView> = {}
-  for (const hero of heroes) {
-    if (!hero || typeof hero.id !== 'number' || typeof hero.name !== 'string') continue
-    if (hero.player_selectable === false) continue
-    const enemyThreats = heroThreats(hero, abilitiesByClass)
-    // Items this hero usually buys add to its threat profile, the same way the picker does.
-    const bought = new Map<number, ShopItem>()
-    for (const key of ['early_game', 'mid_game', 'late_game'] as const) {
-      for (const row of hero.popular_items?.[key] ?? []) {
-        if (typeof row?.item_id !== 'number' || toNum(row.pick_pct) < 10) continue
-        const item = byId.get(row.item_id)
-        if (item) bought.set(item.id, item)
-      }
-    }
-    const plan = planCounters({
-      myHero: null,
-      myHeroId: 0,
-      enemyHeroId: hero.id,
-      enemyThreats,
-      items: shopItems,
-      boughtItems: [...bought.values()]
-    })
-    const rows = {} as HeroCounterItemsView['rows']
-    for (const stage of STAGES) {
-      rows[stage] = plan.rows[stage].map((pick) => ({
-        itemId: pick.item.id,
-        name: pick.item.name,
-        image: pick.item.image,
-        slot: pick.item.slot,
-        tier: pick.item.tier,
-        cost: pick.item.cost,
-        reason: pick.reason
-      }))
-    }
-    out[hero.id] = {
-      weakPoints: plan.weakPoints.map((key) => THREAT_LABEL[key]),
-      rows
-    }
-  }
-  return out
 }
 
 // ------------------------------------------------------------------ hero detail
