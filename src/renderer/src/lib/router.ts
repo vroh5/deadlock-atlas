@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-export type RouteName = 'home' | 'welcome' | 'heroes' | 'hero' | 'items' | 'patches' | 'find' | 'player' | 'settings'
+export type RouteName = 'home' | 'heroes' | 'hero' | 'items' | 'find' | 'player' | 'settings'
 
 export interface Route {
   name: RouteName
@@ -18,7 +18,6 @@ export function parseRoute(hash: string): Route {
   const q = params.get('q') ?? undefined
 
   if (path === '/' || path === '') return { name: 'home', key: 'home' }
-  if (path === '/welcome') return { name: 'welcome', key: 'welcome' }
   if (path === '/heroes') return { name: 'heroes', key: 'heroes' }
   const heroMatch = path.match(/^\/heroes\/(\d+)$/)
   if (heroMatch) {
@@ -26,7 +25,6 @@ export function parseRoute(hash: string): Route {
     return { name: 'hero', key: `hero-${heroId}`, heroId }
   }
   if (path === '/items') return { name: 'items', key: 'items' }
-  if (path === '/patches') return { name: 'patches', key: 'patches' }
   if (path === '/find') return { name: 'find', key: `find-${q ?? ''}`, query: q }
   const playerMatch = path.match(/^\/players\/(\d+)$/)
   if (playerMatch) {

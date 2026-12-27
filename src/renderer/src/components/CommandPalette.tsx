@@ -7,7 +7,6 @@ import {
   Eye,
   LayoutDashboard,
   Moon,
-  Newspaper,
   Package,
   Pause,
   Play,
@@ -43,7 +42,6 @@ const PAGE_ITEMS: Array<{ label: string; hint: string; to: string; icon: ReactNo
   { label: 'Home', hint: 'Meta dashboard', to: '/', icon: <LayoutDashboard className="size-4" /> },
   { label: 'Heroes', hint: 'Tier list & hero detail', to: '/heroes', icon: <Swords className="size-4" /> },
   { label: 'Items', hint: 'Item win & pick rates', to: '/items', icon: <Package className="size-4" /> },
-  { label: 'Patches', hint: 'Patch notes & impact', to: '/patches', icon: <Newspaper className="size-4" /> },
   { label: 'Players', hint: 'Steam search & profiles', to: '/find', icon: <UserRoundSearch className="size-4" /> },
   { label: 'Settings', hint: 'Overlay, hotkeys, theme', to: '/settings', icon: <Settings2 className="size-4" /> }
 ]

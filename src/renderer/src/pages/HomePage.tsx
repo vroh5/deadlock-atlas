@@ -6,7 +6,6 @@ import {
   Eye,
   Info,
   Monitor,
-  Newspaper,
   Play,
   Settings2,
   ShieldCheck,
@@ -15,10 +14,10 @@ import {
   TrendingUp,
   UserRoundSearch
 } from 'lucide-react'
-import { MODE_LABELS, type HeroStatView, type PatchNote } from '@shared/types'
-import { compactNumber, formatDate, timeAgo } from '@shared/format'
+import { MODE_LABELS, type HeroStatView } from '@shared/types'
+import { compactNumber } from '@shared/format'
 import { navigate } from '@/lib/router'
-import { getHome, getPatches, requestDemoOverlay } from '@/lib/data'
+import { getHome, requestDemoOverlay } from '@/lib/data'
 import { useAsync } from '@/lib/hooks'
 import { useAtlas } from '@/state/AtlasContext'
 import { Skeleton } from '@/components/ui/Feedback'
@@ -44,7 +43,6 @@ export function HomePage(): ReactNode {
   const { mode, setMode, live, refreshLive } = useAtlas()
   const toast = useToast()
   const home = useAsync(() => getHome(mode), [mode], { keepPrevious: true })
-  const patches = useAsync(() => getPatches(), [])
 
   const data = home.data
   const top = data?.top ?? []
@@ -308,44 +306,8 @@ export function HomePage(): ReactNode {
         </div>
       </section>
 
-      {/* ------------------------------------------------- updates + honesty */}
-      <section className="mt-10 grid items-start gap-5 lg:grid-cols-[1.22fr_0.78fr]">
-        <div className="f-panel p-5">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 className="f-display flex items-center gap-2 text-[18px] font-semibold tracking-tight text-[var(--f-ink)]">
-                <Newspaper className="size-4 text-[var(--f-amber)]" aria-hidden /> Latest updates
-              </h2>
-              <p className="mt-1 text-[12px] text-[var(--f-dim)]">Patch notes and dev updates from Steam.</p>
-            </div>
-            <button type="button" className="f-btn f-btn--quiet !h-8 !px-2" onClick={() => navigate('/patches')}>
-              All patches <ChevronRight className="size-3.5" aria-hidden />
-            </button>
-          </div>
-          <div className="mt-4">
-            {patches.loading && !patches.data ? (
-              <div className="space-y-2.5" aria-busy="true" aria-label="Loading updates">
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <Skeleton key={i} className="h-[62px] rounded-lg" />
-                ))}
-              </div>
-            ) : patches.error && !patches.data ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--f-line)] px-3.5 py-3" role="alert">
-                <p className="text-[12px] text-[var(--f-dim)]">Updates did not load: {patches.error}</p>
-                <button type="button" className="f-btn !h-8 !px-2" onClick={patches.reload}>
-                  Try again
-                </button>
-              </div>
-            ) : (
-              <div className="divide-y divide-[var(--f-line)] border-y border-[var(--f-line)]">
-                {(patches.data ?? []).slice(0, 3).map((p) => (
-                  <PatchRow key={p.id} patch={p} />
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-
+      {/* ------------------------------------------------- honesty */}
+      <section className="mt-10">
         <div className="f-panel p-5">
           <h2 className="f-display flex items-center gap-2 text-[18px] font-semibold tracking-tight text-[var(--f-ink)]">
             <ShieldCheck className="size-4 text-[var(--f-amber)]" aria-hidden /> Honest about the data
@@ -579,29 +541,5 @@ function OverlayMock({ top, mostPicked }: { top: HeroStatView[]; mostPicked: Her
         </p>
       )}
     </div>
-  )
-}
-
-function PatchRow({ patch }: { patch: PatchNote }): ReactNode {
-  const [month, day] = formatDate(patch.date).split(' ')
-  return (
-    <button
-      type="button"
-      onClick={() => navigate('/patches')}
-      className="flex w-full items-start gap-3 py-3 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--f-ink)_3%,transparent)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--f-amber)]"
-    >
-      <span className="f-num flex size-10 shrink-0 flex-col items-center justify-center rounded-lg border border-[var(--f-line)] text-center">
-        <span className="text-[10px] leading-tight text-[var(--f-mute)]">{month}</span>
-        <span className="text-[13px] leading-none font-bold text-[var(--f-ink)]">{day}</span>
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center justify-between gap-2">
-          <span className="f-display truncate text-[13px] font-semibold text-[var(--f-ink)]">{patch.title}</span>
-          <span className="shrink-0 text-[11px] text-[var(--f-mute)]">{timeAgo(patch.date)}</span>
-        </span>
-        <span className="mt-0.5 line-clamp-2 block text-[11.5px] leading-relaxed text-[var(--f-dim)]">{patch.excerpt}</span>
-      </span>
-      <ChevronRight className="mt-1 size-3.5 shrink-0 text-[var(--f-mute)]" aria-hidden />
-    </button>
   )
 }

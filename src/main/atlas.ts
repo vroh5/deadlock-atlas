@@ -1,4 +1,4 @@
-import { apiGet, httpJson, httpText } from './api'
+import { apiGet, httpText } from './api'
 import type {
   AbilityOrderView,
   ActiveMatch,
@@ -19,9 +19,6 @@ import type {
   MatchPlayerView,
   MatchupView,
   ModeKey,
-  PatchImpactView,
-  PatchMover,
-  PatchNote,
   PlayerHeroStat,
   PlayerMatchRow,
   PlayerProfileView,
@@ -1160,132 +1157,6 @@ export async function getMatchDetail(matchId: number): Promise<MatchDetailView> 
     teamNetWorth,
     teamKills
   }
-}
-
-// ----------------------------------------------------------------------- patches
-
-interface RawNewsItem {
-  gid?: string
-  title?: string
-  url?: string
-  contents?: string
-  date?: number
-  feedlabel?: string
-}
-
-export async function getPatches(): Promise<PatchNote[]> {
-  const data = await httpJson<{ appnews?: { newsitems?: RawNewsItem[] } }>(
-    'https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1422450&count=30&maxlength=0&format=json',
-    { ttlMs: 10 * MINUTE * 1000, disk: true, timeoutMs: 15_000 }
-  )
-  const items = data?.appnews?.newsitems ?? []
-  return items
-    .map<PatchNote>((n, i) => {
-      const content = cleanHtmlToText(n.contents ?? '')
-      const gid = n.gid ?? String(i)
-      return {
-        id: gid,
-        title: (n.title ?? 'Untitled update').trim(),
-        date: toNum(n.date),
-        url: `https://store.steampowered.com/news/app/1422450/view/${gid}`,
-        excerpt: content.replace(/\s+/g, ' ').slice(0, 240),
-        content: content.slice(0, 6000),
-        feed: n.feedlabel
-      }
-    })
-    .sort((a, b) => b.date - a.date)
-}
-
-const impactCache = new Map<number, { exp: number; data: PatchImpactView }>()
-
-export async function getPatchImpact(patch: PatchNote): Promise<PatchImpactView> {
-  const cached = impactCache.get(patch.date)
-  if (cached && cached.exp > Date.now()) return cached.data
-
-  const now = Math.floor(Date.now() / 1000)
-  const beforeStart = patch.date - 14 * DAY
-  const beforeEnd = patch.date
-  const afterStart = patch.date
-  const afterEnd = Math.min(now, patch.date + 7 * DAY)
-  if (afterEnd - afterStart < 1800) throw new Error('This patch is too recent to measure its impact yet.')
-
-  const [heroBeforeRaw, heroAfterRaw, itemBefore, itemAfter, heroes, catalog] = await Promise.all([
-    fetchHeroStatsRaw('ranked', { minUnix: beforeStart, maxUnix: beforeEnd }),
-    fetchHeroStatsRaw('ranked', { minUnix: afterStart, maxUnix: afterEnd }),
-    apiGet<RawItemStat[]>(
-      '/v1/analytics/item-stats',
-      { game_mode: 'normal', match_mode: 'ranked', min_matches: 40, min_unix_timestamp: beforeStart, max_unix_timestamp: beforeEnd },
-      { ttlMs: 60 * MINUTE * 1000, disk: true, timeoutMs: 30_000 }
-    ).catch(() => [] as RawItemStat[]),
-    apiGet<RawItemStat[]>(
-      '/v1/analytics/item-stats',
-      { game_mode: 'normal', match_mode: 'ranked', min_matches: 40, min_unix_timestamp: afterStart, max_unix_timestamp: afterEnd },
-      { ttlMs: 60 * MINUTE * 1000, disk: true, timeoutMs: 30_000 }
-    ).catch(() => [] as RawItemStat[]),
-    getHeroes(),
-    getItemCatalog()
-  ])
-
-  const heroMap = new Map(heroes.map((h) => [h.id, h]))
-  const beforeMap = new Map<number, { wins: number; matches: number }>()
-  for (const r of heroBeforeRaw) beforeMap.set(r.hero_id, { wins: toNum(r.wins), matches: toNum(r.matches) })
-  const heroMoves: PatchMover[] = []
-  for (const r of heroAfterRaw) {
-    const hero = heroMap.get(r.hero_id)
-    const before = beforeMap.get(r.hero_id)
-    if (!hero || !before) continue
-    const afterMatches = toNum(r.matches)
-    if (before.matches < 30 || afterMatches < 30) continue
-    const beforeWr = safePercent(before.wins, before.matches)
-    const afterWr = safePercent(toNum(r.wins), afterMatches)
-    heroMoves.push({
-      id: hero.id,
-      name: hero.name,
-      image: hero.image,
-      before: beforeWr,
-      after: afterWr,
-      delta: afterWr - beforeWr,
-      matches: afterMatches
-    })
-  }
-  const heroRisers = [...heroMoves].filter((m) => m.delta > 0).sort((a, b) => b.delta - a.delta).slice(0, 6)
-  const heroFallers = [...heroMoves].filter((m) => m.delta < 0).sort((a, b) => a.delta - b.delta).slice(0, 6)
-
-  const itemBeforeMap = new Map<number, { wins: number; matches: number }>()
-  for (const r of itemBefore) itemBeforeMap.set(r.item_id, { wins: toNum(r.wins), matches: toNum(r.matches) })
-  const itemMoves: PatchMover[] = []
-  for (const r of itemAfter) {
-    const asset = catalog.byId.get(r.item_id)
-    const before = itemBeforeMap.get(r.item_id)
-    if (!asset || asset.type !== 'upgrade' || !before) continue
-    const afterMatches = toNum(r.matches)
-    if (before.matches < 40 || afterMatches < 40) continue
-    const beforeWr = safePercent(before.wins, before.matches)
-    const afterWr = safePercent(toNum(r.wins), afterMatches)
-    itemMoves.push({
-      id: r.item_id,
-      name: asset.name,
-      image: asset.image,
-      before: beforeWr,
-      after: afterWr,
-      delta: afterWr - beforeWr,
-      matches: afterMatches
-    })
-  }
-  const itemRisers = [...itemMoves].filter((m) => m.delta > 0).sort((a, b) => b.delta - a.delta).slice(0, 5)
-  const itemFallers = [...itemMoves].filter((m) => m.delta < 0).sort((a, b) => a.delta - b.delta).slice(0, 5)
-
-  const result: PatchImpactView = {
-    patch,
-    heroRisers,
-    heroFallers,
-    itemRisers,
-    itemFallers,
-    sampleAfter: heroAfterRaw.reduce((s, r) => s + toNum(r.matches), 0),
-    computedAt: Date.now()
-  }
-  impactCache.set(patch.date, { exp: Date.now() + 60 * MINUTE * 1000, data: result })
-  return result
 }
 
 // ----------------------------------------------------- live counter item hints

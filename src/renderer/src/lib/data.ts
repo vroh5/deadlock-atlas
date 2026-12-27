@@ -7,8 +7,6 @@ import type {
   ItemStatsPayload,
   MatchDetailView,
   ModeKey,
-  PatchImpactView,
-  PatchNote,
   PlayerProfileView,
   PlayerSearchHit,
   Settings
@@ -60,23 +58,6 @@ export function getHeroCounters(): Promise<HeroCountersPayload> {
 
 export function getItemStats(mode: ModeKey): Promise<ItemStatsPayload> {
   return api<ItemStatsPayload>('data:itemStats', mode)
-}
-
-export function getPatches(): Promise<PatchNote[]> {
-  return api<PatchNote[]>('data:patches')
-}
-
-export function getPatchImpact(patch: PatchNote): Promise<PatchImpactView> {
-  // The main process caches by patch date; strip bulky body text from the payload.
-  const light: PatchNote = {
-    id: patch.id,
-    title: patch.title,
-    date: patch.date,
-    url: patch.url,
-    excerpt: patch.excerpt,
-    content: ''
-  }
-  return api<PatchImpactView>('data:patchImpact', light)
 }
 
 export function searchPlayers(query: string): Promise<PlayerSearchHit[]> {

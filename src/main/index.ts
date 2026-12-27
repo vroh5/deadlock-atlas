@@ -6,7 +6,6 @@ import type {
   Bootstrap,
   LiveState,
   OverlayConfig,
-  PatchNote,
   Settings,
   SettingsPatch
 } from '@shared/types'
@@ -37,8 +36,6 @@ import {
   getHeroes,
   getItemStats,
   getMatchDetail,
-  getPatches,
-  getPatchImpact,
   getPlayerProfile,
   getSteamProfiles,
   resolvePlayer,
@@ -60,6 +57,11 @@ let hiddenByUser = false
 let overlayNaturalHeight = OVERLAY_DEFAULT_HEIGHT
 /** Picks saved before the demo roster replaced them; restored when the demo ends. */
 let demoPrevHeroes: string[] | null = null
+
+// Keep unpackaged dev sessions isolated from an installed build's lock and cache.
+if (!app.isPackaged) {
+  app.setPath('userData', join(app.getPath('appData'), `${app.getName()}-dev`))
+}
 
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
@@ -684,8 +686,6 @@ function registerIpc(): void {
     safeData(() => getItemStats(mode))
   )
   ipcMain.handle('data:heroCounters', () => safeData(() => getHeroCounters()))
-  ipcMain.handle('data:patches', () => safeData(() => getPatches()))
-  ipcMain.handle('data:patchImpact', (_e, patch: PatchNote) => safeData(() => getPatchImpact(patch)))
   ipcMain.handle('data:searchPlayers', (_e, q: string) => safeData(() => searchPlayers(q)))
   ipcMain.handle('data:resolvePlayer', (_e, q: string) => safeData(() => resolvePlayer(q)))
   ipcMain.handle('data:playerProfile', (_e, accountId: number) => safeData(() => getPlayerProfile(accountId)))
@@ -704,33 +704,35 @@ function registerIpc(): void {
 
 // ------------------------------------------------------------------- startup
 
-app.whenReady().then(() => {
-  app.setAppUserModelId('com.deadlockatlas.desktop')
-  initStore()
-  initApiCache()
-  initCounterData((data) => sendToAll('counters:changed', data))
+if (gotLock) {
+  app.whenReady().then(() => {
+    app.setAppUserModelId(app.isPackaged ? 'com.deadlockatlas.desktop' : 'com.deadlockatlas.desktop.dev')
+    initStore()
+    initApiCache()
+    initCounterData((data) => sendToAll('counters:changed', data))
 
-  live = new LiveService(getSettings)
-  live.on('state', onLiveState)
+    live = new LiveService(getSettings)
+    live.on('state', onLiveState)
 
-  registerIpc()
-  createMainWindow()
-  createOverlayWindow()
-  createTray()
-  registerHotkeys()
-  applyLoginItem(getSettings())
-  applyOverlayInteraction()
-  live.start()
+    registerIpc()
+    createMainWindow()
+    createOverlayWindow()
+    createTray()
+    registerHotkeys()
+    applyLoginItem(getSettings())
+    applyOverlayInteraction()
+    live.start()
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow()
-      createOverlayWindow()
-    } else {
-      showMainWindow()
-    }
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createMainWindow()
+        createOverlayWindow()
+      } else {
+        showMainWindow()
+      }
+    })
   })
-})
+}
 
 app.on('before-quit', () => {
   quitting = true
