@@ -236,36 +236,6 @@ export interface MatchDetailView {
   teamKills: [number, number]
 }
 
-export interface PatchNote {
-  id: string
-  title: string
-  date: number
-  url: string
-  excerpt: string
-  content: string
-  feed?: string
-}
-
-export interface PatchMover {
-  id: number
-  name: string
-  image: string
-  before: number
-  after: number
-  delta: number
-  matches: number
-}
-
-export interface PatchImpactView {
-  patch: PatchNote
-  heroRisers: PatchMover[]
-  heroFallers: PatchMover[]
-  itemRisers: PatchMover[]
-  itemFallers: PatchMover[]
-  sampleAfter: number
-  computedAt: number
-}
-
 // ---------------------------------------------------------------- live overlay
 
 export interface ActiveMatchPlayer {

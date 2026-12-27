@@ -479,8 +479,7 @@ select.atlas-select {
 }
 .f-btn:focus-visible,
 .f-link:focus-visible,
-.f-icon-btn:focus-visible,
-.w-chapter:focus-visible {
+.f-icon-btn:focus-visible {
   outline: 2px solid var(--f-amber);
   outline-offset: 2px;
 }
@@ -553,104 +552,6 @@ select.atlas-select {
   outline: none;
 }
 
-/* search box (landing page) */
-.field-search {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  width: 100%;
-  max-width: 640px;
-}
-.field-search-box {
-  display: flex;
-  flex: 1 1 280px;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  height: 50px;
-  padding: 0 12px;
-  border: 1px solid var(--f-line-2);
-  border-radius: 8px;
-  background: var(--f-panel);
-}
-.field-search-box:focus-within {
-  border-color: var(--f-line-2);
-  outline: 2px solid var(--f-amber);
-  outline-offset: 1px;
-}
-.field-search-input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--f-ink);
-  font-family: var(--f-font-body);
-  font-size: 14px;
-}
-.field-search-input::placeholder {
-  color: var(--f-mute);
-}
-.field-search .f-btn {
-  height: 50px;
-  padding: 0 20px;
-  font-size: 13.5px;
-}
-
-/* landing chapters */
-.w-chapters {
-  display: none;
-}
-@media (min-width: 1024px) {
-  .w-chapters {
-    position: sticky;
-    top: 8px;
-    align-self: start;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-}
-.w-chapter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 8px;
-  border-radius: 6px;
-  color: var(--f-mute);
-  font-family: var(--f-font-body);
-  font-size: 12.5px;
-  font-weight: 500;
-  text-align: left;
-  transition: color 0.16s ease;
-}
-.w-chapter:hover {
-  color: var(--f-ink);
-}
-.w-chapter-tick {
-  width: 24px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--f-line-2);
-  transform: scaleX(0.4);
-  transform-origin: left center;
-  transition:
-    transform 0.2s ease,
-    background-color 0.2s ease;
-}
-.w-chapter[aria-current="true"] {
-  color: var(--f-ink);
-}
-.w-chapter[aria-current="true"] .w-chapter-tick {
-  transform: scaleX(1);
-  background: var(--f-amber);
-}
-
-.w-section {
-  scroll-margin-top: 16px;
-}
 .w-bar-track {
   height: 6px;
   width: 100%;

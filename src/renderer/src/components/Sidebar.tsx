@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   LayoutDashboard,
-  Newspaper,
   Package,
   Play,
   Search,
@@ -30,10 +29,8 @@ import { useToast } from './ui/Toast'
 
 const NAV_LINKS: Array<{ id: string; label: string; icon: LucideIcon; to: string; match: RouteName[] }> = [
   { id: 'home', label: 'Home', icon: LayoutDashboard, to: '/', match: ['home'] },
-  { id: 'welcome', label: 'Overview', icon: Compass, to: '/welcome', match: ['welcome'] },
   { id: 'heroes', label: 'Heroes', icon: Swords, to: '/heroes', match: ['heroes', 'hero'] },
   { id: 'items', label: 'Items', icon: Package, to: '/items', match: ['items'] },
-  { id: 'patches', label: 'Patches', icon: Newspaper, to: '/patches', match: ['patches'] },
   { id: 'players', label: 'Players', icon: UserRoundSearch, to: '/find', match: ['find', 'player'] },
   { id: 'settings', label: 'Settings', icon: Settings2, to: '/settings', match: ['settings'] }
 ]
