@@ -2,12 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { COUNTER_ITEMS, normalizeCounterData, type CounterItemsData } from '@shared/counterItems'
 import { invoke, on } from '@/lib/bridge'
 import type { ApiResult } from '@shared/types'
+import type { ScoreboardState } from '@shared/scoreboard'
 import { useAtlas } from '@/state/AtlasContext'
 import { CounterOverlay } from './CounterPopup'
 
 export function OverlayApp(): ReactNode {
   const { settings, updateSettings, live } = useAtlas()
   const [data, setData] = useState<CounterItemsData>(COUNTER_ITEMS)
+  const [scoreboard, setScoreboard] = useState<ScoreboardState | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -26,8 +28,32 @@ export function OverlayApp(): ReactNode {
     }
   }, [])
 
+  // Automatic scoreboard detection result (enemy names + "?" markers).
+  useEffect(() => {
+    let cancelled = false
+    invoke<ScoreboardState | null>('scoreboard:get')
+      .then((state) => {
+        if (!cancelled && state) setScoreboard(state)
+      })
+      .catch(() => undefined)
+    const off = on<ScoreboardState>('scoreboard:state', (next) => {
+      if (next) setScoreboard(next)
+    })
+    return () => {
+      cancelled = true
+      off()
+    }
+  }, [])
+
+  const sidebarCollapsed = settings.overlay.collapsed
+  const onToggleSidebar = useCallback(() => {
+    void updateSettings({ overlay: { collapsed: !settings.overlay.collapsed } }).catch(() => undefined)
+  }, [settings.overlay.collapsed, updateSettings])
+
   const onChangeHeroes = useCallback(
     (heroes: string[]): void => {
+      // A manual edit is the new source of truth: drop the scoreboard markers.
+      void invoke('scoreboard:manual').catch(() => undefined)
       void updateSettings({ overlay: { panel: { selectedHeroes: heroes } } }).catch(() => undefined)
     },
     [updateSettings]
@@ -66,13 +92,16 @@ export function OverlayApp(): ReactNode {
   }, [])
 
   return (
-    <div ref={rootRef} className="ao-stage">
+    <div ref={rootRef} className={sidebarCollapsed ? 'ao-stage is-rail' : 'ao-stage'}>
       <CounterOverlay
         data={data}
         heroes={settings.overlay.panel.selectedHeroes}
         heroImages={live.heroImages}
         itemImages={itemImages}
         onChangeHeroes={onChangeHeroes}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={onToggleSidebar}
+        scoreboard={scoreboard}
         livePhase={live.phase}
         liveEnemies={live.overlayEnemies}
         liveMatch={live.match}

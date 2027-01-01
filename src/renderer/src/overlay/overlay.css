@@ -18,6 +18,8 @@ html.overlay-mode body {
 
 .counter-overlay.ao-panel {
   position: relative;
+  display: flex;
+  overflow: hidden;
   width: 640px;
   box-sizing: border-box;
   background: #0b0f16;
@@ -1057,4 +1059,128 @@ html.overlay-mode body {
 
 .ao-undo-btn:hover {
   background: #6be9b6;
+}
+
+/* ----------------------------------------------- collapsible left sidebar */
+
+/* Collapsed rail: 112 design px (56 px on screen at the default 50% scale). */
+.ao-stage.is-rail {
+  width: 112px;
+}
+
+.counter-overlay.ao-panel.is-rail {
+  width: 112px;
+  border-radius: 26px;
+}
+
+/* Left slide bar: always visible, holds the arrow and the enemy hero icons. */
+.ao-rail {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 112px;
+  flex: none;
+  padding: 16px 0 18px;
+}
+
+.ao-rail-toggle {
+  width: 48px;
+  height: 48px;
+  margin-left: 0;
+  flex: none;
+}
+
+.ao-rail-heroes {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.ao-rail-portrait {
+  width: 52px;
+  height: 52px;
+}
+
+/* Content drawer beside the rail: slides in and out over 200 ms. */
+.ao-drawer {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  animation: ao-drawer-in 200ms ease-out both;
+}
+
+.ao-drawer.is-closing {
+  position: absolute;
+  top: 0;
+  left: 112px;
+  width: 528px;
+  pointer-events: none;
+  animation: ao-drawer-out 200ms ease-in both;
+}
+
+/* No child of the closing drawer takes clicks. */
+.ao-drawer.is-closing * {
+  pointer-events: none !important;
+}
+
+@keyframes ao-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes ao-drawer-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-110px);
+  }
+}
+
+/* Scoreboard detection: "?" on a slot whose match was below the threshold. */
+.ao-slot.is-uncertain {
+  border-style: dashed;
+}
+
+.ao-slot-q {
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  line-height: 1;
+  color: #f0b429;
+}
+
+.ao-slot-q-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #f0b429;
+  color: #1b1300;
+  font-size: 10px;
+  box-shadow: 0 0 0 2px #0b0f16;
+}
+
+.ao-slot-uncertain {
+  border-style: dashed;
+}
+
+.ao-slot-uncertain .ao-slot-q {
+  font-size: calc(20px * var(--ao-text, 1));
 }

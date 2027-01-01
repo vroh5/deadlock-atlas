@@ -1,5 +1,7 @@
 // Shared types used by the Electron main process, preload bridge and renderer.
 
+import { DEFAULT_SCOREBOARD_SETTINGS, type ScoreboardSettings } from './scoreboard'
+
 export type ModeKey = 'ranked' | 'unranked' | 'brawl'
 export type Tier = 'S' | 'A' | 'B' | 'C' | 'D'
 
@@ -13,6 +15,10 @@ export interface HeroInfo {
   id: number
   name: string
   role: string
+  /** Short archetype from the game data: mystic, marksman, brawler, healer or assassin. */
+  heroType: string
+  playstyle: string
+  lore: string
   description: string
   image: string
   card: string
@@ -38,6 +44,7 @@ export interface HeroStatView {
   heroId: number
   name: string
   role: string
+  heroType: string
   image: string
   card: string
   matches: number
@@ -101,6 +108,10 @@ export interface ItemPerfView {
   matches: number
   avgBuyTimeS: number | null
   winDelta?: number | null
+  activation?: string
+  isActive?: boolean
+  description?: string
+  isCounter?: boolean
 }
 
 export interface HeroDetailView {
@@ -143,12 +154,170 @@ export interface ItemStatsPayload {
   updatedAt: number
 }
 
+export interface PatchNote {
+  id: string
+  title: string
+  /** Unix seconds of the patch announcement (from the big-days list when available). */
+  date: number
+  url: string
+}
+
+export interface PatchMover {
+  heroId: number
+  name: string
+  image: string
+  before: number
+  after: number
+  delta: number
+  matches: number
+}
+
+export interface PatchImpactView {
+  patch: PatchNote | null
+  heroRisers: PatchMover[]
+  heroFallers: PatchMover[]
+  sampleAfter: number
+  computedAt: number
+}
+
+export interface HeroTrendView {
+  heroId: number
+  name: string
+  image: string
+  /** Win rate over the last 7 days. */
+  winRate: number
+  /** Win rate over the 7 days before that. */
+  priorWinRate: number
+  /** winRate minus priorWinRate, in percentage points. Null when either week is too small. */
+  delta: number | null
+  /** Daily win rate, oldest first. Days with no games are skipped. */
+  series: number[]
+  matches: number
+}
+
+export interface HeroTrendsPayload {
+  mode: ModeKey
+  days: number
+  /** Minimum games needed in each 7-day window for a delta. */
+  minWindowMatches: number
+  byHero: Record<number, HeroTrendView>
+  risers: HeroTrendView[]
+  fallers: HeroTrendView[]
+  updatedAt: number
+}
+
 export interface PlayerSearchHit {
   accountId: number
   name: string
   avatar: string
   profileUrl: string
   matches30d: number | null
+}
+
+// ---------------------------------------------------------------- game intel
+
+export interface HeroAbilityUpgradeView {
+  label: string
+  bonus: string
+}
+
+export interface HeroAbilityView {
+  id: number
+  name: string
+  image: string
+  slot: string
+  /** signature, ultimate, innate, melee or another game tag. */
+  kind: string
+  kindLabel: string
+  description: string
+  quip: string
+  cooldown: string | null
+  stats: Array<{ label: string; value: string }>
+  upgrades: Array<{ tier: number; description: string; changes: HeroAbilityUpgradeView[] }>
+}
+
+export interface HeroBaseStatView {
+  label: string
+  value: string
+}
+
+export interface HeroPopularItemView {
+  itemId: number
+  name: string
+  image: string
+  pickPct: number
+  winRatePct: number
+}
+
+export interface HeroPopularStageView {
+  stage: 'early' | 'mid' | 'late'
+  label: string
+  items: HeroPopularItemView[]
+}
+
+export interface PatchChangeView {
+  patchTitle: string
+  url: string
+  date: number
+  lines: string[]
+}
+
+export interface HeroGameView {
+  heroId: number
+  baseStats: HeroBaseStatView[]
+  abilities: HeroAbilityView[]
+  popularStages: HeroPopularStageView[]
+  patchChanges: PatchChangeView[]
+}
+
+export interface ItemStatView {
+  label: string
+  value: string
+  section: string
+}
+
+export interface ItemEffectView {
+  kind: string
+  text: string
+}
+
+export interface ItemBonusView {
+  label: string
+  bonus: string
+}
+
+export interface ItemGameView {
+  itemId: number
+  name: string
+  image: string
+  slot: string
+  tier: number
+  cost: number
+  activation: string
+  isActive: boolean
+  description: string
+  effects: ItemEffectView[]
+  stats: ItemStatView[]
+  cooldown: string | null
+  bonuses: ItemBonusView[]
+  patchChanges: PatchChangeView[]
+}
+
+export interface ItemBestHeroView {
+  heroId: number
+  name: string
+  image: string
+  winRate: number
+  pickRate: number
+  matches: number
+}
+
+export interface ItemDetailView {
+  mode: ModeKey
+  item: ItemGameView
+  perf: ItemPerfView | null
+  bestHeroes: ItemBestHeroView[]
+  updatedAt: number
 }
 
 export interface PlayerHeroStat {
@@ -179,8 +348,37 @@ export interface PlayerMatchRow {
   durationS: number
   startTime: number
   playerTeam: number
+  heroLevel: number
   rankedBadge: number | null
   rankedDelta: number | null
+  /** Patch note that was live when the match started, when known. */
+  patchTitle: string | null
+  patchDate: number | null
+  abandoned: boolean
+  lowPri: boolean
+}
+
+export interface PlayerPatchView {
+  title: string
+  date: number
+  url: string
+}
+
+export interface PlayerRankView {
+  badge: number
+  tier: number
+  subrank: number
+  label: string
+  lastMatch: {
+    matchId: number
+    startTime: number
+    delta: number | null
+    initialProgress: number | null
+    finalProgress: number | null
+    calibrationGames: number | null
+    demotionProtectionGames: number | null
+    consumedDemotionProtection: boolean | null
+  } | null
 }
 
 export interface PlayerProfileView {
@@ -191,8 +389,13 @@ export interface PlayerProfileView {
   countryCode: string | null
   rankBadge: number
   rankLabel: string
+  rank: PlayerRankView | null
   heroStats: PlayerHeroStat[]
   matches: PlayerMatchRow[]
+  /** Patch notes that were live during at least one loaded match, newest first. */
+  patches: PlayerPatchView[]
+  /** Rolling window used for the last-30-days views. */
+  windowDays: number
   totals: { matches: number; wins: number; losses: number; winRate: number; kda: number }
   fetchedAt: number
 }
@@ -204,6 +407,8 @@ export interface MatchItemView {
   tier: number
   cost: number
   sold: boolean
+  /** Match clock in seconds when the item was bought. */
+  timeS: number
 }
 
 export interface MatchPlayerView {
@@ -221,6 +426,14 @@ export interface MatchPlayerView {
   lastHits: number
   denies: number
   level: number
+  /** Rank badge at the start of the match, when the game data has it. */
+  rankBadge: number | null
+  /** Hero damage dealt in the match, when the game data has it. */
+  damage: number | null
+  /** Healing done to heroes in the match, when the game data has it. */
+  healing: number | null
+  /** Net worth over the match clock, one point per game snapshot. */
+  timeline: Array<{ t: number; netWorth: number }>
   items: MatchItemView[]
 }
 
@@ -234,6 +447,108 @@ export interface MatchDetailView {
   players: MatchPlayerView[]
   teamNetWorth: [number, number]
   teamKills: [number, number]
+}
+
+// ------------------------------------------------------------- player intel
+
+export interface MetricSummary {
+  avg: number
+  median: number
+  p25: number
+  p75: number
+  p90: number
+}
+
+export type MetricMap = Record<string, MetricSummary | null>
+
+export interface PlayerPerformanceView {
+  mode: ModeKey
+  windowDays: number
+  /** Average and percentile values per metric over the player's matches in the window. */
+  overall: MetricMap
+  /** The same metrics split by hero id. */
+  byHero: Record<number, MetricMap>
+  updatedAt: number
+}
+
+export interface PlayerLaningView {
+  mode: ModeKey
+  /** Number of recent matches that had a usable game snapshot. */
+  sampleMatches: number
+  /** Average state at the snapshot nearest 10 minutes. */
+  atTen: {
+    timeS: number
+    netWorth: number | null
+    creepKills: number | null
+    denies: number | null
+    playerDamage: number | null
+    healing: number | null
+    level: number | null
+    deaths: number | null
+  } | null
+  /** Per-minute averages over the whole match from the same sample. */
+  perMin: {
+    netWorth: number | null
+    playerDamage: number | null
+    healing: number | null
+    creepKills: number | null
+    denies: number | null
+  } | null
+  updatedAt: number
+}
+
+export interface HeroInsightItem {
+  itemId: number
+  name: string
+  image: string
+  tier: number
+  cost: number
+  /** How many of the sampled matches bought this item. */
+  matches: number
+  avgBuyTimeS: number | null
+}
+
+export interface HeroInsightAbilityEvent {
+  abilityId: number
+  name: string
+  image: string
+  kindLabel: string
+  timeS: number
+  /** 1 = first point, then 2, 3 ... */
+  level: number
+}
+
+export interface PlayerHeroInsightsView {
+  accountId: number
+  heroId: number
+  mode: ModeKey
+  matchesSampled: number
+  items: HeroInsightItem[]
+  abilityOrder: HeroInsightAbilityEvent[]
+  abilityOrderMatchId: number | null
+  updatedAt: number
+}
+
+export interface PlayerSocialEntry {
+  accountId: number
+  name: string
+  avatar: string
+  matches: number
+  wins: number
+  winRate: number
+  /** True when at least one shared match was played in the same party. */
+  party: boolean
+  lastMatchId: number | null
+}
+
+export interface PlayerSocialView {
+  mode: ModeKey
+  windowDays: number
+  mates: PlayerSocialEntry[]
+  enemies: PlayerSocialEntry[]
+  mateCount: number
+  enemyCount: number
+  updatedAt: number
 }
 
 // ---------------------------------------------------------------- live overlay
@@ -388,6 +703,8 @@ export interface CounterPanelSettings {
 
 export interface OverlaySettings {
   enabled: boolean
+  /** Show the overlay by itself when a match starts. When off, use the hotkey or test button. */
+  autoShow: boolean
   opacity: number
   /** Panel scale (0.05–1.00) applied to the 640 px wide overlay design. */
   scale: number
@@ -401,11 +718,17 @@ export interface OverlaySettings {
   scaleCustom?: boolean
   /** Saved top-left corner of the overlay panel; null = centered near the top. */
   position: { x: number; y: number } | null
+  /** Sidebar is collapsed to the narrow enemy-icon rail. Saved across restarts. */
+  collapsed: boolean
   panel: CounterPanelSettings
 }
 
 /** The overlay lays out at 640 CSS px wide; the window is this width times the scale. */
 export const OVERLAY_DESIGN_WIDTH = 640
+/** Collapsed sidebar rail width in design px (56 px on screen at the 50% default scale). */
+export const OVERLAY_SIDEBAR_COLLAPSED_WIDTH = 112
+/** Time the sidebar takes to slide between expanded and collapsed, in ms. */
+export const OVERLAY_SIDEBAR_ANIM_MS = 200
 /** Initial window height until the renderer reports the real content height. */
 export const OVERLAY_DEFAULT_HEIGHT = 760
 export const OVERLAY_SCALE_MIN = 0.05
@@ -429,9 +752,10 @@ export const OVERLAY_OVERSCALE_DEFAULT = 1
 /** Settings version for the overscaling defaults migration. */
 export const OVERSCALE_REV = 2
 
-export type SettingsPatch = Partial<Omit<Settings, 'overlay' | 'hotkeys'>> & {
+export type SettingsPatch = Partial<Omit<Settings, 'overlay' | 'hotkeys' | 'scoreboard'>> & {
   overlay?: Partial<OverlaySettings>
   hotkeys?: Partial<Settings['hotkeys']>
+  scoreboard?: Partial<ScoreboardSettings>
 }
 
 export interface Settings {
@@ -443,9 +767,21 @@ export interface Settings {
   appZoom: number
   overscaleRev: number
   overlay: OverlaySettings
-  hotkeys: { toggle: string }
+  hotkeys: { toggle: string; sidebar: string }
+  /** Automatic enemy detection from the in-game scoreboard (Tab screen). */
+  scoreboard: ScoreboardSettings
   launchAtLogin: boolean
+  /** Start with no main window; Atlas stays in the tray until opened. */
+  startMinimized: boolean
   minimizeToTray: boolean
+  /** Hide the main window while a match is live and show it again after. */
+  hideMainInMatch: boolean
+  /** Reduce interface animations. */
+  reduceMotion: boolean
+  /** Show a Windows notification when a match starts and ends. */
+  notifications: boolean
+  /** Game mode used on launch and when this setting changes. */
+  defaultMode: ModeKey
   pollIntervalMs: number
   paused: boolean
 }
@@ -460,6 +796,7 @@ export const DEFAULT_SETTINGS: Settings = {
   overscaleRev: OVERSCALE_REV,
   overlay: {
     enabled: true,
+    autoShow: true,
     opacity: 1,
     scale: OVERLAY_SCALE_DEFAULT,
     scaleCustom: false,
@@ -467,13 +804,70 @@ export const DEFAULT_SETTINGS: Settings = {
     textScale: OVERLAY_TEXT_DEFAULT,
     overscale: OVERLAY_OVERSCALE_DEFAULT,
     position: null,
+    collapsed: false,
     panel: { selectedHeroes: [] }
   },
-  hotkeys: { toggle: 'CommandOrControl+Shift+O' },
+  hotkeys: { toggle: 'CommandOrControl+Shift+O', sidebar: 'F8' },
+  scoreboard: DEFAULT_SCOREBOARD_SETTINGS,
   launchAtLogin: false,
+  startMinimized: false,
   minimizeToTray: true,
+  hideMainInMatch: false,
+  reduceMotion: false,
+  notifications: true,
+  defaultMode: 'ranked',
   pollIntervalMs: 30000,
   paused: false
+}
+
+export interface ConnectionStatus {
+  /** console.log found on this machine, or null when none was found. */
+  logPath: string | null
+  logState: LiveState['gameLog']
+  /** Default paths that Atlas searches for Deadlock's console.log. */
+  searchedPaths: string[]
+  /** True when Mod Manager's live scoreboard bridge lines were found in the log tail. */
+  bridgeDetected: boolean
+  phase: LivePhase
+  demo: boolean
+  trackedName: string | null
+  activeMatchId: number | null
+  activeHero: string | null
+  polledAt: number
+  fetchedAt: number | null
+  error: string | null
+  checkedAt: number
+}
+
+export interface MemoryInfo {
+  workingSetMB: number
+  privateMB: number
+  processCount: number
+  cacheBytes: number
+  cacheFiles: number
+  sampledAt: number
+}
+
+export interface CacheInfo {
+  bytes: number
+  files: number
+  dir: string
+}
+
+export interface UpdateInfo {
+  current: string
+  latest: string | null
+  url: string | null
+  publishedAt: number | null
+  hasUpdate: boolean
+  error: string | null
+  checkedAt: number
+}
+
+export interface DiagnosticsResult {
+  saved: boolean
+  path?: string
+  error?: string
 }
 
 export interface Bootstrap {
@@ -481,6 +875,8 @@ export interface Bootstrap {
   live: LiveState
   version: string
   platform: string
+  /** False for a development build; some Windows features (startup entry) need the installed app. */
+  packaged: boolean
   hotkeyErrors: string[]
 }
 
@@ -497,3 +893,4 @@ export interface ApiResult<T> {
   data?: T
   error?: string
 }
+

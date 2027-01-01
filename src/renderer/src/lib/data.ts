@@ -3,15 +3,24 @@ import type {
   CounterItemView,
   HeroCountersPayload,
   HeroDetailView,
+  HeroGameView,
   HeroInfo,
   HeroStatsPayload,
   HeroStatView,
+  HeroTrendsPayload,
+  ItemDetailView,
   ItemStatsPayload,
   LiveState,
   MatchDetailView,
   ModeKey,
+  PatchImpactView,
+  PatchNote,
+  PlayerHeroInsightsView,
+  PlayerLaningView,
+  PlayerPerformanceView,
   PlayerProfileView,
   PlayerSearchHit,
+  PlayerSocialView,
   Settings
 } from '@shared/types'
 import {
@@ -58,8 +67,28 @@ export function getHeroStats(mode: ModeKey): Promise<HeroStatsPayload> {
   return api<HeroStatsPayload>('data:heroStats', mode)
 }
 
+export function getHeroTrends(mode: ModeKey): Promise<HeroTrendsPayload> {
+  return api<HeroTrendsPayload>('data:heroTrends', mode)
+}
+
+export function getLatestPatch(): Promise<PatchNote | null> {
+  return api<PatchNote | null>('data:latestPatch')
+}
+
+export function getPatchImpact(mode: ModeKey): Promise<PatchImpactView> {
+  return api<PatchImpactView>('data:patchImpact', mode)
+}
+
 export function getHeroDetail(heroId: number, mode: ModeKey): Promise<HeroDetailView> {
   return api<HeroDetailView>('data:heroDetail', { heroId, mode })
+}
+
+export function getHeroGame(heroId: number): Promise<HeroGameView> {
+  return api<HeroGameView>('data:heroGame', heroId)
+}
+
+export function getItemDetail(itemId: number, mode: ModeKey): Promise<ItemDetailView> {
+  return api<ItemDetailView>('data:itemDetail', { itemId, mode })
 }
 
 export async function getCounterSheet(): Promise<CounterItemsData> {
@@ -122,6 +151,22 @@ export function resolvePlayer(query: string): Promise<ResolvedPlayer> {
 
 export function getPlayerProfile(accountId: number): Promise<PlayerProfileView> {
   return api<PlayerProfileView>('data:playerProfile', accountId)
+}
+
+export function getPlayerPerformance(accountId: number, mode: ModeKey): Promise<PlayerPerformanceView> {
+  return api<PlayerPerformanceView>('data:playerPerformance', { accountId, mode })
+}
+
+export function getPlayerLaning(accountId: number, mode: ModeKey): Promise<PlayerLaningView> {
+  return api<PlayerLaningView>('data:playerLaning', { accountId, mode })
+}
+
+export function getPlayerHeroInsights(accountId: number, heroId: number, mode: ModeKey): Promise<PlayerHeroInsightsView> {
+  return api<PlayerHeroInsightsView>('data:playerHeroInsights', { accountId, heroId, mode })
+}
+
+export function getPlayerSocial(accountId: number, mode: ModeKey): Promise<PlayerSocialView> {
+  return api<PlayerSocialView>('data:playerSocial', { accountId, mode })
 }
 
 export function getMatchDetail(matchId: number): Promise<MatchDetailView> {

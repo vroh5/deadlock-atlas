@@ -21,14 +21,14 @@ import { invoke, on } from '@/lib/bridge'
 
 const MODE_STORAGE_KEY = 'atlas.mode'
 
-function readStoredMode(): ModeKey {
+function readStoredMode(): ModeKey | null {
   try {
     const raw = window.localStorage.getItem(MODE_STORAGE_KEY)
     if (raw === 'ranked' || raw === 'unranked' || raw === 'brawl') return raw
   } catch {
     /* storage may be unavailable */
   }
-  return 'ranked'
+  return null
 }
 
 export interface SettingsUpdateResult {
@@ -46,6 +46,7 @@ interface AtlasContextValue {
   ready: boolean
   bootError: string | null
   version: string
+  packaged: boolean
   settings: Settings
   live: LiveState
   hotkeyErrors: string[]
@@ -81,8 +82,10 @@ export function AtlasProvider({ children }: { children: ReactNode }): ReactNode 
     overlayEnemies: []
   }))
   const [hotkeyErrors, setHotkeyErrors] = useState<string[]>([])
+  const [packaged, setPackaged] = useState(false)
   const [overlayConfig, setOverlayConfig] = useState<OverlayConfig | null>(null)
-  const [mode, setModeState] = useState<ModeKey>(readStoredMode)
+  const [mode, setModeState] = useState<ModeKey>(() => readStoredMode() ?? 'ranked')
+  const appliedDefaultMode = useRef<ModeKey | null>(null)
   const bootedRef = useRef(false)
 
   useEffect(() => {
@@ -96,6 +99,9 @@ export function AtlasProvider({ children }: { children: ReactNode }): ReactNode 
         setSettings(b.settings)
         setLive(b.live)
         setHotkeyErrors(b.hotkeyErrors)
+        setPackaged(Boolean(b.packaged))
+        // First launch: open in the default game mode chosen in Settings.
+        if (readStoredMode() === null) setModeState(b.settings.defaultMode)
       })
       .catch((err) => {
         if (!cancelled) setBootError(err instanceof Error ? err.message : String(err))
@@ -131,6 +137,28 @@ export function AtlasProvider({ children }: { children: ReactNode }): ReactNode 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme === 'light' ? 'light' : 'dark'
   }, [settings.theme])
+
+  useEffect(() => {
+    document.documentElement.dataset.reduceMotion = settings.reduceMotion ? 'true' : 'false'
+  }, [settings.reduceMotion])
+
+  // Changing the default game mode in Settings applies to the current session too.
+  useEffect(() => {
+    if (!boot) return
+    if (appliedDefaultMode.current === null) {
+      appliedDefaultMode.current = settings.defaultMode
+      return
+    }
+    if (appliedDefaultMode.current !== settings.defaultMode) {
+      appliedDefaultMode.current = settings.defaultMode
+      setModeState(settings.defaultMode)
+      try {
+        window.localStorage.setItem(MODE_STORAGE_KEY, settings.defaultMode)
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [boot, settings.defaultMode])
 
   const setMode = useCallback((next: ModeKey) => {
     setModeState(next)
@@ -256,6 +284,7 @@ export function AtlasProvider({ children }: { children: ReactNode }): ReactNode 
       ready: Boolean(boot),
       bootError,
       version: boot?.version ?? '1.0.0',
+      packaged,
       settings,
       live,
       hotkeyErrors,
@@ -271,6 +300,7 @@ export function AtlasProvider({ children }: { children: ReactNode }): ReactNode 
     [
       boot,
       bootError,
+      packaged,
       settings,
       live,
       hotkeyErrors,

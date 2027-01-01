@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 
-export type RouteName = 'home' | 'counters' | 'heroes' | 'hero' | 'items' | 'find' | 'player' | 'settings'
+export type RouteName = 'home' | 'counters' | 'heroes' | 'hero' | 'items' | 'item' | 'find' | 'player' | 'settings'
 
 export interface Route {
   name: RouteName
   key: string
   heroId?: number
+  itemId?: number
   accountId?: number
   query?: string
 }
@@ -26,6 +27,11 @@ export function parseRoute(hash: string): Route {
     return { name: 'hero', key: `hero-${heroId}`, heroId }
   }
   if (path === '/items') return { name: 'items', key: 'items' }
+  const itemMatch = path.match(/^\/items\/(\d+)$/)
+  if (itemMatch) {
+    const itemId = Number(itemMatch[1])
+    return { name: 'item', key: `item-${itemId}`, itemId }
+  }
   if (path === '/find') return { name: 'find', key: `find-${q ?? ''}`, query: q }
   const playerMatch = path.match(/^\/players\/(\d+)$/)
   if (playerMatch) {
@@ -46,8 +52,6 @@ export function useRoute(): Route {
   useEffect(() => {
     const handler = () => {
       setHash(window.location.hash)
-      const scroller = document.getElementById('atlas-scroll')
-      if (scroller) scroller.scrollTop = 0
     }
     window.addEventListener('hashchange', handler)
     return () => window.removeEventListener('hashchange', handler)

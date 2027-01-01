@@ -66,11 +66,15 @@ function sanitize(input: Partial<Settings>): Settings {
   const inputHotkeys: Record<string, unknown> = isObj(input.hotkeys)
     ? (input.hotkeys as Record<string, unknown>)
     : {}
+  const inputScoreboard: Record<string, unknown> = isObj(input.scoreboard)
+    ? (input.scoreboard as Record<string, unknown>)
+    : {}
   const out: Settings = {
     ...d,
     ...input,
     overlay: {
       enabled: inputOverlay.enabled !== undefined ? Boolean(inputOverlay.enabled) : d.overlay.enabled,
+      autoShow: inputOverlay.autoShow !== undefined ? Boolean(inputOverlay.autoShow) : d.overlay.autoShow,
       opacity: clamp(
         Number(inputOverlay.opacity) || OVERLAY_MAX_OPACITY,
         OVERLAY_MIN_OPACITY,
@@ -95,13 +99,25 @@ function sanitize(input: Partial<Settings>): Settings {
       // Old builds saved a width/height box (bounds). Those are ignored on
       // purpose so the new 640 px panel starts centered at its default size.
       position: sanitizePosition(inputOverlay.position),
+      collapsed: inputOverlay.collapsed !== undefined ? Boolean(inputOverlay.collapsed) : d.overlay.collapsed,
       panel: sanitizePanel(inputOverlay.panel)
     },
     hotkeys: {
       toggle:
         typeof inputHotkeys.toggle === 'string' && inputHotkeys.toggle.trim()
           ? inputHotkeys.toggle.trim()
-          : d.hotkeys.toggle
+          : d.hotkeys.toggle,
+      sidebar:
+        typeof inputHotkeys.sidebar === 'string' && inputHotkeys.sidebar.trim()
+          ? inputHotkeys.sidebar.trim()
+          : d.hotkeys.sidebar
+    },
+    scoreboard: {
+      enabled:
+        inputScoreboard.enabled !== undefined
+          ? Boolean(inputScoreboard.enabled)
+          : d.scoreboard.enabled,
+      debug: inputScoreboard.debug !== undefined ? Boolean(inputScoreboard.debug) : d.scoreboard.debug
     }
   }
   if (typeof out.accountId !== 'number' || !Number.isFinite(out.accountId) || out.accountId <= 0) out.accountId = null
@@ -114,7 +130,12 @@ function sanitize(input: Partial<Settings>): Settings {
       : clamp(Number(out.appZoom) || APP_ZOOM_DEFAULT, APP_ZOOM_MIN, APP_ZOOM_MAX)
   out.pollIntervalMs = clamp(Math.round(Number(out.pollIntervalMs) || 30000), 15000, 120000)
   out.launchAtLogin = Boolean(out.launchAtLogin)
+  out.startMinimized = Boolean(out.startMinimized)
   out.minimizeToTray = out.minimizeToTray !== false
+  out.hideMainInMatch = Boolean(out.hideMainInMatch)
+  out.reduceMotion = Boolean(out.reduceMotion)
+  out.notifications = out.notifications !== false
+  out.defaultMode = out.defaultMode === 'unranked' || out.defaultMode === 'brawl' ? out.defaultMode : 'ranked'
   out.hasOnboarded = Boolean(out.hasOnboarded)
   out.paused = Boolean(out.paused)
   return out
@@ -151,6 +172,23 @@ export function getSettings(): Settings {
   return structuredClone(state)
 }
 
+/** Reset every preference to its default. The linked Steam account and onboarding state stay. */
+export function resetSettings(): Settings {
+  const keep = {
+    accountId: state.accountId,
+    accountName: state.accountName,
+    accountAvatar: state.accountAvatar,
+    hasOnboarded: state.hasOnboarded
+  }
+  state = sanitize({ ...structuredClone(DEFAULT_SETTINGS), ...keep })
+  persist()
+  return structuredClone(state)
+}
+
+export function getSettingsFilePath(): string {
+  return filePath
+}
+
 export function updateSettings(patch: SettingsPatch): Settings {
   const overlayPatch: Partial<Settings['overlay']> = { ...(patch.overlay ?? {}) }
   if (overlayPatch.scale !== undefined) overlayPatch.scaleCustom = true
@@ -158,7 +196,8 @@ export function updateSettings(patch: SettingsPatch): Settings {
     ...state,
     ...patch,
     overlay: { ...state.overlay, ...overlayPatch },
-    hotkeys: { ...state.hotkeys, ...(patch.hotkeys ?? {}) }
+    hotkeys: { ...state.hotkeys, ...(patch.hotkeys ?? {}) },
+    scoreboard: { ...state.scoreboard, ...(patch.scoreboard ?? {}) }
   }
   state = sanitize(next)
   persist()

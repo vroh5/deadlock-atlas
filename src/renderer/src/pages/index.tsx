@@ -2,11 +2,10 @@ import type { ReactNode } from 'react'
 import type { Route } from '@/lib/router'
 import { HomePage } from './HomePage'
 import { CountersPage } from './CountersPage'
-import { HeroesPage } from './HeroesPage'
+import { GameIntelPage } from './GameIntelPage'
 import { HeroDetailPage } from './HeroDetailPage'
-import { ItemsPage } from './ItemsPage'
-import { FindPage } from './FindPage'
-import { PlayerPage } from './PlayerPage'
+import { ItemDetailPage } from './ItemDetailPage'
+import { PlayersPage } from './PlayersPage'
 import { SettingsPage } from './SettingsPage'
 
 export function PageSwitch({ route }: { route: Route }): ReactNode {
@@ -14,15 +13,17 @@ export function PageSwitch({ route }: { route: Route }): ReactNode {
     case 'counters':
       return <CountersPage />
     case 'heroes':
-      return <HeroesPage />
+      return <GameIntelPage tab="heroes" />
     case 'hero':
       return <HeroDetailPage heroId={route.heroId ?? 0} />
     case 'items':
-      return <ItemsPage />
+      return <GameIntelPage tab="items" />
+    case 'item':
+      return <ItemDetailPage itemId={route.itemId ?? 0} />
     case 'find':
-      return <FindPage />
+      return <PlayersPage />
     case 'player':
-      return <PlayerPage accountId={route.accountId ?? 0} />
+      return <PlayersPage accountId={route.accountId ?? 0} />
     case 'settings':
       return <SettingsPage />
     case 'home':

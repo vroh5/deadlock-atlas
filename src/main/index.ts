@@ -1,13 +1,18 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron'
-import { existsSync } from 'node:fs'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from 'electron'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type {
   ApiResult,
   Bootstrap,
+  CacheInfo,
+  ConnectionStatus,
+  DiagnosticsResult,
   LiveState,
+  MemoryInfo,
   OverlayConfig,
   Settings,
-  SettingsPatch
+  SettingsPatch,
+  UpdateInfo
 } from '@shared/types'
 import {
   APP_ZOOM_DEFAULT,
@@ -22,30 +27,50 @@ import {
   OVERLAY_OVERSCALE_MAX,
   OVERLAY_OVERSCALE_MIN,
   OVERLAY_SCALE_MAX,
-  OVERLAY_SCALE_MIN
+  OVERLAY_SCALE_MIN,
+  OVERLAY_SIDEBAR_ANIM_MS,
+  OVERLAY_SIDEBAR_COLLAPSED_WIDTH
 } from '@shared/types'
 import { clamp } from '@shared/format'
 import { DEMO_HEROES, normalizeEnemySelection } from '@shared/counterItems'
-import { getSettings, initStore, updateSettings } from './store'
+import { getSettings, getSettingsFilePath, initStore, resetSettings, updateSettings } from './store'
 import { counterDataPath, getCounterData, initCounterData, stopCounterData } from './counters'
-import { initApiCache } from './api'
+import { cacheInfo, clearApiCache, initApiCache } from './api'
+import {
+  findConsoleLog,
+  readCurrentBridge,
+  recheckConsoleLog,
+  searchedConsoleLogPaths,
+  watchedConsoleLogPath
+} from './gameLog'
 import {
   getHeroDetail,
+  getHeroGame,
   getHeroStats,
+  getHeroTrends,
   getHeroes,
+  getItemDetail,
   getItemStats,
+  getLatestPatch,
   getMatchDetail,
+  getPatchImpact,
+  getPlayerHeroInsights,
+  getPlayerLaning,
+  getPlayerPerformance,
   getPlayerProfile,
+  getPlayerSocial,
   getSteamProfiles,
   resolvePlayer,
   searchPlayers
 } from './atlas'
 import { LiveService, primeProfile } from './live'
+import { ensureDebugRoot, ScoreboardService } from './scoreboard/service'
 
 let mainWindow: BrowserWindow | null = null
 let overlayWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let live: LiveService
+let scoreboard: ScoreboardService
 let quitting = false
 let hotkeyErrors: string[] = []
 /** Overlay was explicitly shown by the user while no match is running. */
@@ -56,6 +81,11 @@ let hiddenByUser = false
 let overlayNaturalHeight = OVERLAY_DEFAULT_HEIGHT
 /** Picks saved before the demo roster replaced them; restored when the demo ends. */
 let demoPrevHeroes: string[] | null = null
+/** The main window was hidden by the "hide during matches" setting. */
+let hiddenForMatch = false
+/** The next main window show is skipped because "start minimised" is on. */
+let hideOnFirstShow = false
+const UPDATE_REPO = 'vroh5/deadlock-atlas'
 
 // Keep unpackaged dev sessions isolated from an installed build's lock and cache.
 if (!app.isPackaged) {
@@ -130,11 +160,16 @@ function overlayConfig(): OverlayConfig {
   }
 }
 
+/** Panel width in design px: the full sidebar or the narrow collapsed rail. */
+function overlayDesignWidth(): number {
+  return getSettings().overlay.collapsed ? OVERLAY_SIDEBAR_COLLAPSED_WIDTH : OVERLAY_DESIGN_WIDTH
+}
+
 /** Window size for the current scale and the last reported content height. */
 function overlaySize(): { width: number; height: number } {
   const scale = overlayTotalScale()
   return {
-    width: Math.max(1, Math.round(OVERLAY_DESIGN_WIDTH * scale)),
+    width: Math.max(1, Math.round(overlayDesignWidth() * scale)),
     height: Math.max(1, Math.round(overlayNaturalHeight * scale))
   }
 }
@@ -173,14 +208,77 @@ function clampToWorkArea(
   }
 }
 
+let overlayWidthTimer: NodeJS.Timeout | null = null
+/** True while the overlay is collapsing: clicks go through the window to the game. */
+let overlayPassThrough = false
+
+/** Let mouse clicks pass through the overlay window to the game. */
+function setOverlayPassThrough(on: boolean): void {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return
+  overlayPassThrough = on
+  if (on) overlayWindow.setIgnoreMouseEvents(true, { forward: true })
+  else overlayWindow.setIgnoreMouseEvents(false)
+}
+
+/**
+ * Slide the overlay window width between the full panel and the narrow rail.
+ * While the drawer closes, the window ignores mouse clicks so the transparent
+ * area outside the rail does not block clicks to the game.
+ */
+function animateOverlayWidth(): void {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return
+  if (overlayWidthTimer) {
+    clearInterval(overlayWidthTimer)
+    overlayWidthTimer = null
+  }
+  const start = overlayWindow.getBounds()
+  const target = overlaySize()
+  if (start.width === target.width) {
+    setOverlayPassThrough(false)
+    applyOverlayGeometry()
+    return
+  }
+  // Closing: ignore mouse clicks for the whole slide. Expanding: accept clicks at once.
+  setOverlayPassThrough(target.width < start.width)
+  const startedAt = Date.now()
+  const duration = Math.max(1, OVERLAY_SIDEBAR_ANIM_MS)
+  overlayWidthTimer = setInterval(() => {
+    if (!overlayWindow || overlayWindow.isDestroyed()) {
+      if (overlayWidthTimer) clearInterval(overlayWidthTimer)
+      overlayWidthTimer = null
+      return
+    }
+    const t = Math.min(1, (Date.now() - startedAt) / duration)
+    const eased = 1 - Math.pow(1 - t, 3)
+    const desired = overlaySize()
+    const width = t >= 1 ? desired.width : Math.round(start.width + (desired.width - start.width) * eased)
+    const height = t >= 1 ? desired.height : Math.round(start.height + (desired.height - start.height) * eased)
+    const x = start.x
+    const y = start.y
+    const pos = clampToWorkArea(x, y, width, height)
+    overlayWindow.setBounds({ x: pos.x, y: pos.y, width, height })
+    if (t >= 1) {
+      if (overlayWidthTimer) clearInterval(overlayWidthTimer)
+      overlayWidthTimer = null
+      setOverlayPassThrough(false)
+      applyOverlayGeometry()
+    }
+  }, 16)
+}
+
 /** Apply the current scale (page zoom) and content size to the overlay window. */
-function applyOverlayGeometry(): void {
+function applyOverlayGeometry(animateWidth = false): void {
   if (!overlayWindow || overlayWindow.isDestroyed()) return
   const scale = overlayTotalScale()
   try {
     overlayWindow.webContents.setZoomFactor(scale)
   } catch {
     /* zoom is unavailable before the page loads; webPreferences sets it too */
+  }
+  if (overlayWidthTimer) return // an animation is running and applies the final bounds itself
+  if (animateWidth) {
+    animateOverlayWidth()
+    return
   }
   const { width, height } = overlaySize()
   const b = overlayWindow.getBounds()
@@ -228,7 +326,13 @@ function createMainWindow(): void {
     }
   })
   mainWindow.setMenu(null)
-  mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.once('ready-to-show', () => {
+    if (hideOnFirstShow) {
+      hideOnFirstShow = false
+      return
+    }
+    mainWindow?.show()
+  })
   mainWindow.on('close', (e) => {
     if (quitting) return
     if (getSettings().minimizeToTray) {
@@ -285,6 +389,7 @@ function createOverlayWindow(): void {
   })
   overlayWindow.setAlwaysOnTop(true, 'screen-saver')
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  overlayPassThrough = false
   overlayWindow.setIgnoreMouseEvents(false)
   overlayWindow.on('moved', scheduleOverlayPositionSave)
   overlayWindow.on('close', (e) => {
@@ -297,6 +402,7 @@ function createOverlayWindow(): void {
     if (overlayWindow && !overlayWindow.isDestroyed()) {
       overlayWindow.webContents.send('live:state', live.getState())
       overlayWindow.webContents.send('overlay:config', overlayConfig())
+      if (scoreboard) overlayWindow.webContents.send('scoreboard:state', scoreboard.getState())
     }
   })
   loadRenderer(overlayWindow, 'overlay')
@@ -307,9 +413,202 @@ function shouldShowOverlay(): boolean {
   const s = getSettings()
   if (!s.overlay.enabled) return false
   const state = live.getState()
-  if (state.phase === 'inMatch' || state.phase === 'searching') return !hiddenByUser
+  if (state.phase === 'inMatch' || state.phase === 'searching') {
+    // When auto-show is off, the overlay only appears through the hotkey or test button.
+    if (!s.overlay.autoShow) return forceShown
+    return !hiddenByUser
+  }
   if (state.phase === 'paused') return false
   return forceShown
+}
+
+// ------------------------------------------------------------ notifications
+
+function notify(title: string, body: string): boolean {
+  try {
+    if (!Notification.isSupported()) return false
+    const n = new Notification({ title, body })
+    n.on('click', () => showMainWindow())
+    n.show()
+    return true
+  } catch (err) {
+    console.warn('[notify] failed:', err)
+    return false
+  }
+}
+
+// --------------------------------------------------------------- diagnostics
+
+function connectionStatus(): ConnectionStatus {
+  recheckConsoleLog()
+  const found = findConsoleLog(Date.now())
+  let bridgeDetected = false
+  try {
+    bridgeDetected = readCurrentBridge() !== null
+  } catch {
+    bridgeDetected = false
+  }
+  const state = live.getState()
+  return {
+    logPath: found ?? watchedConsoleLogPath(),
+    logState: state.gameLog,
+    searchedPaths: searchedConsoleLogPaths(),
+    bridgeDetected,
+    phase: state.phase,
+    demo: state.demo,
+    trackedName: state.tracked?.name ?? null,
+    activeMatchId: state.match?.matchId ?? null,
+    activeHero: state.match?.myHeroName ?? null,
+    polledAt: state.polledAt,
+    fetchedAt: state.fetchedAt,
+    error: state.error,
+    checkedAt: Date.now()
+  }
+}
+
+async function memoryInfo(): Promise<MemoryInfo> {
+  const cache = cacheInfo()
+  try {
+    const metrics = app.getAppMetrics()
+    let working = 0
+    let priv = 0
+    for (const m of metrics) {
+      working += m.memory.workingSetSize
+      priv += m.memory.privateBytes ?? 0
+    }
+    return {
+      workingSetMB: Math.round((working / 1024) * 10) / 10,
+      privateMB: Math.round((priv / 1024) * 10) / 10,
+      processCount: metrics.length,
+      cacheBytes: cache.bytes,
+      cacheFiles: cache.files,
+      sampledAt: Date.now()
+    }
+  } catch {
+    return {
+      workingSetMB: 0,
+      privateMB: 0,
+      processCount: 0,
+      cacheBytes: cache.bytes,
+      cacheFiles: cache.files,
+      sampledAt: Date.now()
+    }
+  }
+}
+
+function versionParts(v: string): number[] {
+  return v.replace(/^v/i, '').split(/[.-]/).map((p) => Number.parseInt(p, 10) || 0)
+}
+
+function isNewer(latest: string, current: string): boolean {
+  const a = versionParts(latest)
+  const b = versionParts(current)
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const d = (a[i] ?? 0) - (b[i] ?? 0)
+    if (d !== 0) return d > 0
+  }
+  return false
+}
+
+async function checkUpdates(): Promise<UpdateInfo> {
+  const current = app.getVersion()
+  const base = { current, latest: null, url: `https://github.com/${UPDATE_REPO}/releases`, publishedAt: null, hasUpdate: false }
+  try {
+    const res = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': `DeadlockAtlasDesktop/${current}` },
+      signal: AbortSignal.timeout(8000)
+    })
+    if (res.status === 404) {
+      return { ...base, error: 'No published release found yet.', checkedAt: Date.now() }
+    }
+    if (!res.ok) {
+      return { ...base, error: `Update check failed (GitHub returned ${res.status}).`, checkedAt: Date.now() }
+    }
+    const json = (await res.json()) as { tag_name?: string; html_url?: string; published_at?: string; draft?: boolean; prerelease?: boolean }
+    const latest = typeof json.tag_name === 'string' ? json.tag_name.replace(/^v/i, '') : null
+    if (!latest) return { ...base, error: 'The latest release has no version tag.', checkedAt: Date.now() }
+    const published = json.published_at ? Math.floor(new Date(json.published_at).getTime() / 1000) : null
+    return {
+      current,
+      latest,
+      url: typeof json.html_url === 'string' ? json.html_url : base.url,
+      publishedAt: Number.isFinite(published as number) ? published : null,
+      hasUpdate: !json.draft && !json.prerelease && isNewer(latest, current),
+      error: null,
+      checkedAt: Date.now()
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return { ...base, error: `Update check failed: ${msg}`, checkedAt: Date.now() }
+  }
+}
+
+function buildDiagnostics(info: ConnectionStatus, mem: MemoryInfo): string {
+  const lines: string[] = []
+  const add = (k: string, v: unknown): void => {
+    lines.push(`${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
+  }
+  lines.push('Deadlock Atlas diagnostics')
+  lines.push('==========================')
+  add('Created', new Date().toISOString())
+  add('App version', app.getVersion())
+  add('Electron', process.versions.electron)
+  add('Chrome', process.versions.chrome)
+  add('Node', process.versions.node)
+  add('Platform', `${process.platform} ${process.arch}`)
+  add('Packaged', app.isPackaged)
+  add('Settings file', getSettingsFilePath())
+  lines.push('')
+  lines.push('Connection')
+  add('Phase', info.phase)
+  add('Demo', info.demo)
+  add('Tracked player', info.trackedName)
+  add('Active match', info.activeMatchId)
+  add('Active hero', info.activeHero)
+  add('Log file', info.logPath ?? 'not found')
+  add('Log state', info.logState)
+  add('Scoreboard bridge lines', info.bridgeDetected)
+  add('Last poll (unix ms)', info.polledAt)
+  add('Last error', info.error)
+  add('Searched log paths', info.searchedPaths)
+  lines.push('')
+  lines.push('Memory')
+  add('Working set (MB)', mem.workingSetMB)
+  add('Private bytes (MB)', mem.privateMB)
+  add('Processes', mem.processCount)
+  add('API cache (bytes)', mem.cacheBytes)
+  add('API cache files', mem.cacheFiles)
+  lines.push('')
+  lines.push('Shortcut errors')
+  add('Hotkeys', hotkeyErrors)
+  lines.push('')
+  lines.push('Settings (JSON)')
+  lines.push(JSON.stringify(getSettings(), null, 2))
+  lines.push('')
+  return lines.join('\n')
+}
+
+async function exportDiagnostics(targetPath?: string): Promise<DiagnosticsResult> {
+  const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19)
+  const opts = {
+    title: 'Export Deadlock Atlas logs',
+    defaultPath: join(app.getPath('documents'), `deadlock-atlas-logs-${stamp}.txt`),
+    filters: [{ name: 'Text file', extensions: ['txt'] }]
+  }
+  try {
+    let filePath = typeof targetPath === 'string' && targetPath.trim() ? targetPath.trim() : ''
+    if (!filePath) {
+      const res = mainWindow && !mainWindow.isDestroyed() ? await dialog.showSaveDialog(mainWindow, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return { saved: false }
+      filePath = res.filePath
+    }
+    const info = connectionStatus()
+    const mem = await memoryInfo()
+    writeFileSync(filePath, buildDiagnostics(info, mem), 'utf8')
+    return { saved: true, path: filePath }
+  } catch (err) {
+    return { saved: false, error: err instanceof Error ? err.message : String(err) }
+  }
 }
 
 function syncOverlay(): void {
@@ -331,7 +630,8 @@ function syncOverlay(): void {
 function applyOverlayInteraction(): void {
   if (!overlayWindow) return
   const s = getSettings()
-  overlayWindow.setIgnoreMouseEvents(false)
+  if (overlayPassThrough) overlayWindow.setIgnoreMouseEvents(true, { forward: true })
+  else overlayWindow.setIgnoreMouseEvents(false)
   try {
     overlayWindow.setOpacity(clamp(s.overlay.opacity, OVERLAY_MIN_OPACITY, OVERLAY_MAX_OPACITY))
   } catch {
@@ -424,6 +724,43 @@ function broadcastSettings(settings: Settings = getSettings()): void {
   sendToAll('settings:changed', settings)
 }
 
+/** Apply the side effects of a settings change in the main process. */
+function applySettingsChange(prev: Settings, next: Settings): void {
+  if (next.launchAtLogin !== prev.launchAtLogin) applyLoginItem(next)
+  if (next.hotkeys.toggle !== prev.hotkeys.toggle) {
+    registerHotkeys()
+  }
+  if (next.scoreboard.enabled !== prev.scoreboard.enabled) {
+    scoreboard?.syncWatcher()
+  }
+  // A manual pick change drops the scoreboard "?" markers.
+  if (next.overlay.panel.selectedHeroes.join('|') !== prev.overlay.panel.selectedHeroes.join('|')) {
+    scoreboard?.clearMarkers()
+  }
+  const sidebarChanged = next.overlay.collapsed !== prev.overlay.collapsed
+  if (next.paused !== prev.paused || next.pollIntervalMs !== prev.pollIntervalMs || next.accountId !== prev.accountId) {
+    void live.refreshNow('settings')
+  }
+  if (Math.abs(next.appZoom - prev.appZoom) > 0.0001 && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.setZoomFactor(next.appZoom)
+  }
+  if (hiddenForMatch && !next.hideMainInMatch) {
+    hiddenForMatch = false
+    showMainWindow()
+  }
+  broadcastSettings(next)
+  applyOverlayGeometry(sidebarChanged)
+  applyOverlayInteraction()
+  syncOverlay()
+}
+
+/** Toggle between the full overlay sidebar and the narrow enemy-icon rail. */
+function onSidebarHotkey(): void {
+  const prev = getSettings()
+  const next = updateSettings({ overlay: { collapsed: !prev.overlay.collapsed } })
+  applySettingsChange(prev, next)
+}
+
 // ------------------------------------------------------------------ hotkeys
 
 function onToggleHotkey(): void {
@@ -433,8 +770,12 @@ function onToggleHotkey(): void {
   }
   const state = live.getState()
   if (state.phase === 'inMatch' || state.phase === 'searching') {
-    hiddenByUser = !hiddenByUser
-    forceShown = false
+    if (!getSettings().overlay.autoShow) {
+      forceShown = !forceShown
+    } else {
+      hiddenByUser = !hiddenByUser
+      forceShown = false
+    }
   } else if (forceShown) {
     forceShown = false
   } else {
@@ -488,6 +829,7 @@ function registerHotkeys(): string[] {
     }
   }
   bind(s.hotkeys.toggle, onToggleHotkey)
+  bind(s.hotkeys.sidebar, onSidebarHotkey)
   hotkeyErrors = [...errorsCache]
   return hotkeyErrors
 }
@@ -497,6 +839,7 @@ let errorsCache: string[] = []
 let previousLivePhase: LiveState['phase'] = 'standby'
 
 function onLiveState(state: LiveState): void {
+  const prevPhase = previousLivePhase
   if (state.phase !== previousLivePhase) {
     if (state.phase === 'searching' || state.phase === 'inMatch') {
       hiddenByUser = false
@@ -507,8 +850,28 @@ function onLiveState(state: LiveState): void {
     }
     previousLivePhase = state.phase
   }
+  const s = getSettings()
+  if (state.phase === 'inMatch' && prevPhase !== 'inMatch') {
+    if (s.hideMainInMatch && !state.demo && mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+      hiddenForMatch = true
+      mainWindow.hide()
+    }
+    if (s.notifications && !state.demo && state.match) {
+      notify('Match started', `${state.match.myHeroName} - ${state.match.modeLabel}. The counter overlay is ready.`)
+    }
+  } else if (state.phase !== 'inMatch' && prevPhase === 'inMatch') {
+    if (hiddenForMatch) {
+      hiddenForMatch = false
+      showMainWindow()
+    }
+    if (s.notifications && !state.demo) {
+      notify('Match ended', 'Deadlock Atlas is back on standby.')
+    }
+  }
   // The demo may end from its own timer or from the toggle; restore picks here.
   if (!state.demo) restoreDemoHeroes()
+  // New match or match end: clear the scoreboard result and the auto-filled picks.
+  scoreboard?.noteMatch(state.phase === 'inMatch' ? (state.match?.matchId ?? null) : null, state.phase)
   sendToAll('live:state', state)
   syncOverlay()
 }
@@ -542,6 +905,7 @@ function registerIpc(): void {
       live: live.getState(),
       version: app.getVersion(),
       platform: process.platform,
+      packaged: app.isPackaged,
       hotkeyErrors
     }
   })
@@ -549,21 +913,34 @@ function registerIpc(): void {
   ipcMain.handle('settings:update', (_e, patch: SettingsPatch) => {
     const prev = getSettings()
     const next = updateSettings(patch ?? {})
-    if (next.launchAtLogin !== prev.launchAtLogin) applyLoginItem(next)
-    if (next.hotkeys.toggle !== prev.hotkeys.toggle) {
-      registerHotkeys()
-    }
-    if (next.paused !== prev.paused || next.pollIntervalMs !== prev.pollIntervalMs || next.accountId !== prev.accountId) {
-      void live.refreshNow('settings')
-    }
-    if (Math.abs(next.appZoom - prev.appZoom) > 0.0001 && mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.setZoomFactor(next.appZoom)
-    }
-    broadcastSettings(next)
-    applyOverlayGeometry()
-    applyOverlayInteraction()
-    syncOverlay()
+    applySettingsChange(prev, next)
     return { settings: next, hotkeyErrors }
+  })
+
+  ipcMain.handle('settings:reset', () => {
+    const prev = getSettings()
+    const next = resetSettings()
+    applySettingsChange(prev, next)
+    return { settings: next, hotkeyErrors }
+  })
+
+  // ---- settings support (connection, performance, data, about) ----------
+
+  ipcMain.handle('connection:status', () => connectionStatus())
+  ipcMain.handle('connection:revealLog', () => {
+    recheckConsoleLog()
+    const p = findConsoleLog(Date.now())
+    if (p) shell.showItemInFolder(p)
+    return { ok: Boolean(p), path: p }
+  })
+  ipcMain.handle('perf:memory', () => memoryInfo())
+  ipcMain.handle('data:cacheInfo', (): CacheInfo => cacheInfo())
+  ipcMain.handle('data:clearCache', () => clearApiCache())
+  ipcMain.handle('app:checkUpdates', () => checkUpdates())
+  ipcMain.handle('app:exportLogs', (_e, payload?: { path?: string }) => exportDiagnostics(payload?.path))
+  ipcMain.handle('notifications:test', () => {
+    const shown = notify('Deadlock Atlas test', 'Notifications work. Atlas will tell you when a match starts.')
+    return { ok: shown }
   })
 
   ipcMain.handle('account:set', async (_e, payload: { accountId: number }) => {
@@ -623,6 +1000,19 @@ function registerIpc(): void {
 
   // ---- editable counter sheet ---------------------------------------------
 
+  // ---- scoreboard enemy detection -----------------------------------------
+
+  ipcMain.handle('scoreboard:get', () => (scoreboard ? scoreboard.getState() : null))
+  ipcMain.handle('scoreboard:manual', () => {
+    scoreboard?.clearMarkers()
+    return { ok: true }
+  })
+  ipcMain.handle('scoreboard:openDebug', async () => {
+    const dir = ensureDebugRoot()
+    const error = await shell.openPath(dir)
+    return { ok: !error, path: dir, error: error || null }
+  })
+
   ipcMain.handle('counters:getData', () => ok(getCounterData()))
   ipcMain.handle('counters:reveal', () => {
     if (counterDataPath()) shell.showItemInFolder(counterDataPath())
@@ -678,15 +1068,40 @@ function registerIpc(): void {
   ipcMain.handle('data:heroStats', (_e, mode: 'ranked' | 'unranked' | 'brawl') =>
     safeData(() => getHeroStats(mode, mode === 'brawl' ? 20 : 50))
   )
+  ipcMain.handle('data:heroTrends', (_e, mode: 'ranked' | 'unranked' | 'brawl') =>
+    safeData(() => getHeroTrends(mode))
+  )
+  ipcMain.handle('data:latestPatch', () => safeData(() => getLatestPatch()))
+  ipcMain.handle('data:patchImpact', (_e, mode: 'ranked' | 'unranked' | 'brawl') =>
+    safeData(() => getPatchImpact(mode))
+  )
   ipcMain.handle('data:heroDetail', (_e, payload: { heroId: number; mode: 'ranked' | 'unranked' | 'brawl' }) =>
     safeData(() => getHeroDetail(payload.heroId, payload.mode))
   )
+  ipcMain.handle('data:heroGame', (_e, heroId: number) => safeData(() => getHeroGame(heroId)))
   ipcMain.handle('data:itemStats', (_e, mode: 'ranked' | 'unranked' | 'brawl') =>
     safeData(() => getItemStats(mode))
+  )
+  ipcMain.handle(
+    'data:itemDetail',
+    (_e, payload: { itemId: number; mode: 'ranked' | 'unranked' | 'brawl' }) =>
+      safeData(() => getItemDetail(payload.itemId, payload.mode))
   )
   ipcMain.handle('data:searchPlayers', (_e, q: string) => safeData(() => searchPlayers(q)))
   ipcMain.handle('data:resolvePlayer', (_e, q: string) => safeData(() => resolvePlayer(q)))
   ipcMain.handle('data:playerProfile', (_e, accountId: number) => safeData(() => getPlayerProfile(accountId)))
+  ipcMain.handle('data:playerPerformance', (_e, p: { accountId: number; mode: 'ranked' | 'unranked' | 'brawl' }) =>
+    safeData(() => getPlayerPerformance(p.accountId, p.mode))
+  )
+  ipcMain.handle('data:playerLaning', (_e, p: { accountId: number; mode: 'ranked' | 'unranked' | 'brawl' }) =>
+    safeData(() => getPlayerLaning(p.accountId, p.mode))
+  )
+  ipcMain.handle('data:playerHeroInsights', (_e, p: { accountId: number; heroId: number; mode: 'ranked' | 'unranked' | 'brawl' }) =>
+    safeData(() => getPlayerHeroInsights(p.accountId, p.heroId, p.mode))
+  )
+  ipcMain.handle('data:playerSocial', (_e, p: { accountId: number; mode: 'ranked' | 'unranked' | 'brawl' }) =>
+    safeData(() => getPlayerSocial(p.accountId, p.mode))
+  )
   ipcMain.handle('data:matchDetail', (_e, matchId: number) => safeData(() => getMatchDetail(matchId)))
   ipcMain.handle('data:steamProfiles', (_e, accountIds: number[]) =>
     safeData(async () => {
@@ -712,13 +1127,24 @@ if (gotLock) {
     live = new LiveService(getSettings)
     live.on('state', onLiveState)
 
+    scoreboard = new ScoreboardService({
+      getSettings,
+      onState: (state) => sendToAll('scoreboard:state', state),
+      onHeroes: (names) => {
+        const next = updateSettings({ overlay: { panel: { selectedHeroes: names } } })
+        broadcastSettings(next)
+      }
+    })
+
     registerIpc()
+    hideOnFirstShow = getSettings().startMinimized
     createMainWindow()
     createOverlayWindow()
     createTray()
     registerHotkeys()
     applyLoginItem(getSettings())
     applyOverlayInteraction()
+    scoreboard.start()
     live.start()
 
     app.on('activate', () => {
@@ -739,6 +1165,7 @@ app.on('before-quit', () => {
     demoPrevHeroes = null
   }
   stopCounterData()
+  if (scoreboard) scoreboard.stop()
   if (live) live.stop()
   globalShortcut.unregisterAll()
 })

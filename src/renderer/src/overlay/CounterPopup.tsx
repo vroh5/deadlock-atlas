@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode
 } from 'react'
-import { ChevronDown, ChevronUp, Filter, Plus, Search, Trash2, X } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Filter, Plus, Search, Trash2, X } from 'lucide-react'
 import {
   BEST_ITEMS_COUNT,
   MAX_ENEMY_PICKS,
@@ -31,6 +31,7 @@ import {
   type TeamCounterEntry
 } from '@shared/counterItems'
 import type { LiveMatchView } from '@shared/types'
+import type { ScoreboardState } from '@shared/scoreboard'
 import { cn } from '@/lib/utils'
 
 export interface CounterOverlayProps {
@@ -52,6 +53,12 @@ export interface CounterOverlayProps {
   initialTab?: OverlayTab
   /** Text size multiplier inside the popup (1 = normal). */
   textScale?: number
+  /** Automatic scoreboard detection result, when available. */
+  scoreboard?: ScoreboardState | null
+  /** True when the sidebar is collapsed to the narrow enemy-icon rail. */
+  sidebarCollapsed?: boolean
+  /** Toggle the sidebar between the full panel and the narrow rail. */
+  onToggleSidebar?: () => void
 }
 
 type OverlayTab = 'counters' | 'live'
@@ -456,10 +463,33 @@ export function CounterOverlay({
   liveEnemies,
   liveMatch,
   initialTab = 'counters',
-  textScale = 1
+  textScale = 1,
+  scoreboard = null,
+  sidebarCollapsed = false,
+  onToggleSidebar
 }: CounterOverlayProps): ReactNode {
   // Manual picks for the Counters tab; live enemies are tracked separately.
   const selected = useMemo(() => normalizeEnemySelection(heroes, data), [heroes, data])
+
+  // Enemy slots: the scoreboard result (with "?" markers) when there is one,
+  // otherwise the plain manual picks.
+  type SlotView = { key: string; name: string | null; uncertain: boolean; title: string }
+  const slotViews = useMemo((): SlotView[] => {
+    const detected = scoreboard?.heroes ?? []
+    if (detected.length === 0) {
+      return selected.map((name) => ({ key: name, name, uncertain: false, title: name }))
+    }
+    return detected.map((slot) => {
+      const confidence = `${Math.round(slot.confidence * 100)}%`
+      const items = slot.items
+        .filter((it) => it.name)
+        .map((it) => `${it.name}${it.status === 'uncertain' ? '?' : ''}`)
+      const title = slot.name
+        ? `${slot.name} — ${slot.status === 'match' ? `match ${confidence}` : `not sure (${confidence}), previous value kept`}${items.length ? ` · items: ${items.join(', ')}` : ''}`
+        : `Not sure (${confidence}). Pick the hero.`
+      return { key: `sb-${slot.slot}`, name: slot.name, uncertain: slot.status === 'uncertain', title }
+    })
+  }, [scoreboard, selected])
 
   // Enemy heroes from the running match, mapped to counter-sheet names.
   const liveSelected = useMemo(() => {
@@ -470,6 +500,12 @@ export function CounterOverlay({
     return normalizeEnemySelection(names, data)
   }, [liveEnemies, liveMatch, data])
 
+  // Enemy icons shown in the collapsed rail: live enemies first, then the picks.
+  const railHeroes = useMemo(
+    () => (liveSelected.length > 0 ? liveSelected : selected),
+    [liveSelected, selected]
+  )
+
   const categories = useMemo(() => Object.keys(data.categories), [data])
 
   const [tab, setTab] = useState<OverlayTab>(() =>
@@ -478,6 +514,7 @@ export function CounterOverlay({
   const tabTouched = useRef(false)
   const prevLiveKey = useRef('')
   const [collapsed, setCollapsed] = useState(false)
+  const [drawerMounted, setDrawerMounted] = useState(!sidebarCollapsed)
   const [adding, setAdding] = useState(false)
   const [query, setQuery] = useState('')
   const [filterOpen, setFilterOpen] = useState(false)
@@ -495,6 +532,17 @@ export function CounterOverlay({
   }
 
   useEffect(() => clearUndoTimer, [])
+
+  // Keep the drawer mounted for the 200 ms slide-out, then unmount it so the
+  // collapsed window is only as tall as the left rail.
+  useEffect(() => {
+    if (!sidebarCollapsed) {
+      setDrawerMounted(true)
+      return
+    }
+    const t = window.setTimeout(() => setDrawerMounted(false), 200)
+    return () => window.clearTimeout(t)
+  }, [sidebarCollapsed])
 
   // Open the live tracker by itself when a match with enemy heroes starts,
   // unless the user already chose a tab for this match.
@@ -617,20 +665,57 @@ export function CounterOverlay({
     }
   }
 
+  const panelStyle = {
+    ['--ao-text' as string]: textScale,
+    backgroundImage: "linear-gradient(180deg, rgba(8, 14, 18, 0.2) 0%, rgba(9, 15, 20, 0.42) 42%, rgba(11, 15, 22, 0.85) 68%, #0b0f16 88%), url('assets/overlay-bg.png')",
+    backgroundSize: 'cover, cover',
+    backgroundPosition: 'center top, center top',
+    backgroundRepeat: 'no-repeat, no-repeat'
+  }
+
   return (
     <div
-      className="counter-overlay ao-panel"
-      style={{
-        ['--ao-text' as string]: textScale,
-        backgroundImage: "linear-gradient(180deg, rgba(8, 14, 18, 0.2) 0%, rgba(9, 15, 20, 0.42) 42%, rgba(11, 15, 22, 0.85) 68%, #0b0f16 88%), url('assets/overlay-bg.png')",
-        backgroundSize: 'cover, cover',
-        backgroundPosition: 'center top, center top',
-        backgroundRepeat: 'no-repeat, no-repeat'
-      }}
+      className={cn('counter-overlay ao-panel', sidebarCollapsed && !drawerMounted && 'is-rail')}
+      style={panelStyle}
       data-tab={tab}
       data-collapsed={collapsed ? 'true' : 'false'}
+      data-sidebar={sidebarCollapsed ? 'collapsed' : 'expanded'}
       data-heroes={selected.length}
     >
+      {/* Left slide bar: arrow + enemy hero icons. It stays visible in both states. */}
+      <aside className="ao-rail app-no-drag" aria-label="Enemy sidebar">
+        <button
+          type="button"
+          className="ao-collapse ao-rail-toggle"
+          aria-label={sidebarCollapsed ? 'Expand overlay sidebar' : 'Collapse overlay sidebar'}
+          aria-expanded={!sidebarCollapsed}
+          title={sidebarCollapsed ? 'Expand overlay sidebar' : 'Collapse overlay sidebar'}
+          onClick={onToggleSidebar}
+        >
+          {sidebarCollapsed ? <ChevronRight size={22} aria-hidden /> : <ChevronLeft size={22} aria-hidden />}
+        </button>
+        <div className="ao-rail-heroes" aria-label="Enemy heroes">
+          {railHeroes.map((hero) => (
+            <div
+              key={hero}
+              className="ao-portrait ao-rail-portrait"
+              style={ringStyle(hero, data)}
+              title={hero}
+              data-hero={hero}
+            >
+              <AssetImage
+                sources={heroSources(hero, heroImages)}
+                alt={hero}
+                className="ao-portrait-img"
+                fallback={initials(hero)}
+              />
+            </div>
+          ))}
+        </div>
+      </aside>
+
+      {drawerMounted && (
+        <div className={cn('ao-drawer', sidebarCollapsed && 'is-closing')}>
       <header className="ao-head app-drag">
         <div className="ao-brand">
           <CompassLogo />
@@ -697,31 +782,54 @@ export function CounterOverlay({
         <div className="ao-body">
           <div className="ao-enemy-row">
             <div className="ao-slots app-no-drag">
-              {selected.map((hero) => (
-                <div
-                  key={hero}
-                  className="ao-slot ao-slot-filled"
-                  style={ringStyle(hero, data)}
-                  data-slot={hero}
-                >
-                  <AssetImage
-                    sources={heroSources(hero, heroImages)}
-                    alt={hero}
-                    className="ao-slot-img"
-                    fallback={initials(hero)}
-                  />
-                  <button
-                    type="button"
-                    className="ao-slot-x"
-                    aria-label={`Remove ${hero}`}
-                    title={`Remove ${hero}`}
-                    onClick={() => removeHero(hero)}
+              {slotViews.map((slot) => {
+                const hero = slot.name
+                return hero ? (
+                  <div
+                    key={slot.key}
+                    className={cn('ao-slot ao-slot-filled', slot.uncertain && 'is-uncertain')}
+                    style={ringStyle(hero, data)}
+                    data-slot={hero}
+                    data-uncertain={slot.uncertain ? 'true' : 'false'}
+                    title={slot.title}
                   >
-                    <X size={12} strokeWidth={3} aria-hidden />
+                    <AssetImage
+                      sources={heroSources(hero, heroImages)}
+                      alt={hero}
+                      className="ao-slot-img"
+                      fallback={initials(hero)}
+                    />
+                    {slot.uncertain && (
+                      <span className="ao-slot-q ao-slot-q-badge" aria-label="Match not sure">
+                        ?
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="ao-slot-x"
+                      aria-label={`Remove ${hero}`}
+                      title={`Remove ${hero}`}
+                      onClick={() => removeHero(hero)}
+                    >
+                      <X size={12} strokeWidth={3} aria-hidden />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    key={slot.key}
+                    type="button"
+                    className="ao-slot ao-slot-empty ao-slot-uncertain"
+                    title={slot.title}
+                    aria-label="Enemy hero not detected. Add it."
+                    onClick={openSearch}
+                  >
+                    <span className="ao-slot-q" aria-hidden>
+                      ?
+                    </span>
                   </button>
-                </div>
-              ))}
-              {Array.from({ length: MAX_ENEMY_PICKS - selected.length }, (_, index) => (
+                )
+              })}
+              {Array.from({ length: MAX_ENEMY_PICKS - slotViews.length }, (_, index) => (
                 <button
                   key={`empty-${index}`}
                   type="button"
@@ -933,6 +1041,8 @@ export function CounterOverlay({
           <button type="button" className="ao-undo-btn" onClick={undoClear}>
             Undo
           </button>
+        </div>
+      )}
         </div>
       )}
     </div>

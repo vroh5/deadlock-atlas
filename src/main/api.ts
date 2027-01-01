@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const API_BASE = 'https://api.deadlock-api.com'
@@ -47,6 +47,50 @@ export function initApiCache(): void {
     console.error('[api] cache dir unavailable:', err)
     cacheReady = false
   }
+}
+
+/** On-disk API cache size and file count. */
+export function cacheInfo(): { bytes: number; files: number; dir: string } {
+  if (!cacheReady || !cacheDir) return { bytes: 0, files: 0, dir: '' }
+  let bytes = 0
+  let files = 0
+  try {
+    for (const name of readdirSync(cacheDir)) {
+      try {
+        const st = statSync(join(cacheDir, name))
+        if (!st.isFile()) continue
+        files++
+        bytes += st.size
+      } catch {
+        /* skip a file that vanished */
+      }
+    }
+  } catch {
+    /* cache dir may be unavailable */
+  }
+  return { bytes, files, dir: cacheDir }
+}
+
+/** Delete cached API responses (disk files and the in-memory copy). */
+export function clearApiCache(): { ok: boolean; removedFiles: number; freedBytes: number; error?: string } {
+  const before = cacheInfo()
+  memory.clear()
+  if (!cacheReady || !cacheDir) return { ok: false, removedFiles: 0, freedBytes: 0, error: 'Cache folder is unavailable.' }
+  let removed = 0
+  try {
+    for (const name of readdirSync(cacheDir)) {
+      try {
+        rmSync(join(cacheDir, name), { force: true })
+        removed++
+      } catch {
+        /* keep going; report what was removed */
+      }
+    }
+  } catch (err) {
+    return { ok: false, removedFiles: removed, freedBytes: 0, error: err instanceof Error ? err.message : String(err) }
+  }
+  const after = cacheInfo()
+  return { ok: after.files === 0, removedFiles: removed, freedBytes: Math.max(0, before.bytes - after.bytes) }
 }
 
 function keyFor(url: string): string {

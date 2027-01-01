@@ -75,6 +75,22 @@ function libraryRoots(): string[] {
   return [...libs]
 }
 
+/** All default console.log locations Atlas checks, for diagnostics. */
+export function searchedConsoleLogPaths(): string[] {
+  return libraryRoots().map((lib) => join(lib, 'steamapps', 'common', 'Deadlock', 'game', 'citadel', 'console.log'))
+}
+
+/** Force the next lookup to scan Steam libraries again. */
+export function recheckConsoleLog(): void {
+  pathCheckedAt = 0
+  cachedPath = null
+}
+
+/** Path that the running log watcher is reading, when known. */
+export function watchedConsoleLogPath(): string | null {
+  return lastPath
+}
+
 export function findConsoleLog(now = Date.now()): string | null {
   if (now - pathCheckedAt < PATH_TTL_MS) {
     return cachedPath && existsSync(cachedPath) ? cachedPath : null

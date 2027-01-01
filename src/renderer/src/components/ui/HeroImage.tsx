@@ -8,13 +8,15 @@ export function HeroImage({
   name,
   hue = 160,
   className,
-  textClassName
+  textClassName,
+  loading = 'lazy'
 }: {
   src?: string | null
   name: string
   hue?: number
   className?: string
   textClassName?: string
+  loading?: 'lazy' | 'eager'
 }): ReactNode {
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -36,6 +38,8 @@ export function HeroImage({
       src={src}
       alt={name}
       draggable={false}
+      loading={loading}
+      decoding="async"
       onError={() => setFailed(true)}
       className={cn('object-cover', className)}
     />
@@ -46,11 +50,13 @@ export function HeroImage({
 export function ItemImage({
   src,
   name,
-  className
+  className,
+  loading = 'lazy'
 }: {
   src?: string | null
   name: string
   className?: string
+  loading?: 'lazy' | 'eager'
 }): ReactNode {
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -72,6 +78,8 @@ export function ItemImage({
       alt={name}
       title={name}
       draggable={false}
+      loading={loading}
+      decoding="async"
       onError={() => setFailed(true)}
       className={cn('shrink-0 rounded-lg object-contain', className)}
     />
